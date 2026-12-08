@@ -3,18 +3,57 @@
 <head>
 <meta charset="utf-8">
 <script>
-/* ===== 設定區（要改公司、數字、目標，改這裡就好） ===== */
-var APP_VERSION = "4";
+/* ===== 自動換新版（獨立一段，其他程式出錯它也照跑） ===== */
+const APP_VERSION = "7";
+(function () {
+  var local = /^(file|data):/i.test(location.href);
+  function readConfig() {
+    if (local) return Promise.resolve("");
+    return fetch("config.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.text() : ""; })
+      .catch(function () { return ""; });
+  }
+  window.openConfigText = readConfig();   // 開啟時的 config.json 內容，下面的程式也用這一份
+  if (local) return;
+  var updating = false;
+  function check() {
+    if (updating) return;
+    fetch("index.html?vcheck=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
+      .then(function (html) {
+        return Promise.all([window.openConfigText, readConfig()]).then(function (c) {
+          var found = html.match(/APP_VERSION\s*=\s*"([^"]*)"/);
+          if (updating || !((found && found[1] !== APP_VERSION) || c[0] !== c[1])) return;
+          updating = true;
+          var tip = document.createElement("div");
+          tip.id = "updateTip";
+          tip.textContent = "有新版，3 秒後自動更新";
+          tip.style.cssText = "position:fixed;left:16px;right:16px;top:40%;z-index:99;background:#121826;color:#fff;text-align:center;border-radius:14px;padding:22px;font-size:20px;font-weight:700";
+          (document.body || document.documentElement).appendChild(tip);
+          setTimeout(function () {
+            var u = new URL(location.href);
+            u.searchParams.set("v", Date.now().toString(36));
+            location.replace(u.toString());
+          }, 3000);
+        });
+      })
+      .catch(function () {});
+  }
+  setInterval(check, 30000);
+})();
+</script>
+<script>
+/* ===== 設定區（要改名稱、目標、紅燈線，改這裡就好） ===== */
 var CONFIG = {
+  title: "心巢招租戰情室",
   company: "心巢房屋",
-  title: "心巢招租戰情室",     // 看板最上面顯示的名稱
-  board: "HH-4k5u",            // 看板代號：全班共用資料庫時，靠它分開資料
-  metrics: [
-    // better: "high" 越高越好（低於紅燈線亮紅燈）；"low" 越低越好（超過紅燈線亮紅燈）
-    { id: "m1", name: "曝光數", unit: "次", target: 10,  red: 8,   better: "high" },
-    { id: "m2", name: "詢問數", unit: "組", target: 10,  red: 5,   better: "high" },
-    { id: "m3", name: "帶看數", unit: "組", target: 5,   red: 2,   better: "high" },
-    { id: "m4", name: "簽約數", unit: "件", target: 10,  red: 6,   better: "high" }
+  board: "HH-r23g",          // 看板代號：全班共用資料庫時，靠它分開資料
+  vacancyRedDays: 14,        // 空置滿幾天亮紅燈
+  metrics: [                 // 低於 red 亮紅燈、達到 target 亮綠燈、中間黃燈
+    { id: "exposure", name: "曝光數", unit: "次", target: 10, red: 8 },
+    { id: "inquiry",  name: "詢問數", unit: "組", target: 10, red: 5 },
+    { id: "viewing",  name: "帶看數", unit: "組", target: 5,  red: 2 },
+    { id: "signing",  name: "簽約數", unit: "件", target: 10, red: 6 }
   ]
 };
 /* ===== 設定區結束 ===== */
@@ -30,53 +69,62 @@ var CONFIG = {
   :root { --navy:#14275a; --bg:#f2f4f8; --card:#fff; --ink:#121826; --muted:#5b6478; --line:#dde1ea; --red:#d32f2f; --yellow:#f2a900; --green:#1e8e3e; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; background:var(--bg); color:var(--ink); font:18px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; }
+  button, input, select, textarea { font:inherit; color:inherit; }
   header { background:var(--navy); color:#fff; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
   header h1 { margin:0; font-size:23px; }
   header p { margin:2px 0 0; font-size:14px; opacity:.85; }
-  #qrBtn { border:2px solid #fff; background:none; color:#fff; font:700 18px/1 inherit; border-radius:10px; padding:11px 14px; }
-  #mode { padding:10px 16px; font-size:15px; background:#fff3cd; border-bottom:1px solid var(--line); }
+  #qrBtn { border:2px solid #fff; background:none; color:#fff; font-weight:700; border-radius:10px; padding:8px 14px; }
+  #mode { padding:9px 16px; font-size:14px; background:#fff3cd; }
   #mode.web { background:#e3f0ff; }
   #mode.cloud { background:#e2f5e6; }
   main { max-width:560px; margin:0 auto; padding:12px 12px calc(96px + env(safe-area-inset-bottom)); }
-  #summary { font-size:24px; font-weight:800; margin:4px 4px 12px; }
+  h2 { font-size:19px; margin:20px 4px 10px; }
+  #summary { font-size:23px; font-weight:800; margin:4px 4px 12px; }
   #summary.bad { color:var(--red); }
   #error { background:var(--red); color:#fff; border-radius:10px; padding:10px 14px; margin-bottom:10px; font-size:16px; }
-  .card { background:var(--card); border:1px solid var(--line); border-left:10px solid var(--muted); border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-left:10px solid var(--line); border-radius:14px; padding:13px 15px; margin-bottom:11px; }
   .card.red { border-left-color:var(--red); }
   .card.yellow { border-left-color:var(--yellow); }
   .card.green { border-left-color:var(--green); }
   .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
-  .top h2 { margin:0; font-size:20px; }
-  .light { white-space:nowrap; border-radius:99px; padding:4px 14px; font-weight:800; font-size:17px; color:#fff; }
-  .red .light { background:var(--red); }
-  .yellow .light { background:var(--yellow); color:var(--ink); }
-  .green .light { background:var(--green); }
-  .value { font-size:56px; font-weight:800; line-height:1.15; }
-  .value small { font-size:20px; font-weight:600; margin-left:6px; }
-  .info { font-size:15px; color:var(--muted); }
+  .top h3 { margin:0; font-size:20px; overflow-wrap:anywhere; }
+  .light { white-space:nowrap; border-radius:99px; padding:3px 13px; font-weight:800; font-size:16px; background:var(--line); }
+  .red .light { background:var(--red); color:#fff; }
+  .yellow .light { background:var(--yellow); }
+  .green .light { background:var(--green); color:#fff; }
+  .value { font-size:52px; font-weight:800; line-height:1.15; }
+  .value small { font-size:19px; font-weight:600; margin-left:6px; }
+  .info { font-size:15px; color:var(--muted); overflow-wrap:anywhere; }
   .info b.good { color:var(--green); }
   .info b.bad { color:var(--red); }
-  svg.spark { display:block; width:100%; height:auto; margin-top:8px; }
-  .legend { font-size:13px; color:var(--muted); display:flex; justify-content:space-between; }
-  form label { display:block; font-weight:700; margin:14px 2px 6px; }
-  form select, form input { width:100%; font:inherit; font-size:20px; padding:13px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); }
-  form button { width:100%; margin-top:20px; border:0; border-radius:12px; background:var(--navy); color:#fff; font:800 21px/1 inherit; padding:18px; }
-  form button:disabled { opacity:.5; }
-  #where { text-align:center; font-size:15px; color:var(--muted); }
-  #result { text-align:center; font-weight:700; min-height:1.5em; }
+  svg.spark { display:block; width:100%; height:auto; margin-top:6px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .actions button, .ghost { border:2px solid var(--navy); background:#fff; color:var(--navy); border-radius:10px; padding:7px 13px; font-size:16px; font-weight:700; }
+  .actions button.main { background:var(--navy); color:#fff; }
+  .actions button.quiet { border-color:var(--line); color:var(--muted); font-weight:400; }
+  .empty { color:var(--muted); text-align:center; padding:14px; font-size:16px; }
+  form label { display:block; font-weight:700; font-size:16px; margin:10px 2px 4px; }
+  form input, form textarea { width:100%; font-size:19px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  form label.check { display:flex; gap:10px; align-items:center; }
+  form label.check input { width:24px; height:24px; }
+  .big { width:100%; margin-top:14px; border:0; border-radius:12px; background:var(--navy); color:#fff; font-size:20px; font-weight:800; padding:15px; }
+  .big:disabled { opacity:.5; }
+  details.panel { background:#fff; border:1px solid var(--line); border-radius:14px; padding:4px 15px; }
+  details.panel[open] { padding-bottom:15px; }
+  details summary { font-weight:800; padding:11px 0; cursor:pointer; }
+  .row { display:flex; gap:10px; align-items:flex-end; }
+  .row > div { flex:1; min-width:0; }
+  .row .big { width:auto; margin:0; padding:12px 20px; }
+  .note { font-size:14px; color:var(--muted); text-align:center; margin:14px 8px; }
   nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
-  nav button { flex:1; border:0; background:none; font:inherit; color:var(--muted); padding:16px 4px; border-top:4px solid transparent; }
+  nav button { flex:1; border:0; background:none; color:var(--muted); padding:15px 4px; border-top:4px solid transparent; }
   nav button.on { color:var(--navy); font-weight:800; border-top-color:var(--navy); }
-  #qrBox { position:fixed; inset:0; z-index:10; background:rgba(10,15,30,.7); display:flex; align-items:center; justify-content:center; padding:16px; }
-  #qrPanel { background:#fff; border-radius:16px; padding:16px; width:100%; max-width:360px; max-height:100%; overflow:auto; text-align:center; }
-  .switch { display:flex; gap:8px; }
-  .switch button, #qrClose { flex:1; font:inherit; font-size:17px; border:2px solid var(--navy); background:#fff; color:var(--navy); border-radius:10px; padding:10px 4px; }
-  .switch button.on { background:var(--navy); color:#fff; font-weight:700; }
-  #qrImg { margin:14px auto; max-width:260px; }
+  .overlay { position:fixed; inset:0; z-index:10; background:rgba(10,15,30,.7); display:flex; align-items:center; justify-content:center; padding:16px; }
+  .sheet { background:#fff; border-radius:16px; padding:16px; width:100%; max-width:380px; max-height:100%; overflow:auto; }
+  .sheet .ghost { width:100%; margin-top:10px; }
+  #qrImg { margin:6px auto; max-width:260px; text-align:center; }
   #qrImg svg { width:100%; height:auto; display:block; }
-  #qrUrl { font-size:13px; word-break:break-all; color:var(--muted); }
-  #qrHint { font-size:16px; font-weight:700; }
-  #qrClose { width:100%; }
+  #qrUrl { font-size:13px; word-break:break-all; color:var(--muted); text-align:center; }
   #toast { position:fixed; left:16px; right:16px; bottom:96px; z-index:20; background:var(--ink); color:#fff; text-align:center; border-radius:12px; padding:14px; }
   [hidden] { display:none !important; }
 </style>
@@ -84,46 +132,93 @@ var CONFIG = {
 <body>
 <header>
   <div>
-    <h1 id="title"></h1>
+    <h1 id="title">心巢招租戰情室</h1>
     <p id="meta"></p>
   </div>
   <button id="qrBtn" type="button">QR</button>
 </header>
 <div id="mode">讀取中…</div>
+
 <main>
-  <section id="boardView">
+  <div id="error" hidden></div>
+
+  <section id="homeView">
     <div id="summary"></div>
-    <div id="error" hidden></div>
-    <div id="cards"></div>
-  </section>
-  <section id="inputView" hidden>
-    <form id="form" novalidate>
-      <label for="fMetric">選數字</label>
-      <select id="fMetric"></select>
-      <label for="fValue">今天的數值</label>
-      <input id="fValue" type="number" inputmode="decimal" step="any" min="0" autocomplete="off">
-      <label for="fName">你的名字</label>
-      <input id="fName" type="text" maxlength="20" autocomplete="name">
-      <button id="send" type="submit" disabled>送出</button>
-      <p id="where"></p>
-      <p id="result" role="status"></p>
+    <div id="todos"></div>
+    <h2>今天的招租數字</h2>
+    <form id="exposureForm" class="card" novalidate>
+      <div class="row">
+        <div><label for="eCount">今天曝光次數</label><input id="eCount" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></div>
+        <div><label for="eWho">填寫人</label><input id="eWho" class="who" maxlength="20" autocomplete="name"></div>
+        <button class="big" type="submit">回報</button>
+      </div>
+      <div class="info">詢問、帶看、簽約會從「客戶」頁的紀錄自動計算。</div>
     </form>
+    <div id="metricCards"></div>
   </section>
+
+  <section id="propertyView" hidden>
+    <details class="panel" id="propertyPanel">
+      <summary id="pHeading">＋ 新增招租物件</summary>
+      <form id="propertyForm" novalidate>
+        <label for="pName">物件名稱</label><input id="pName" maxlength="30" placeholder="例：幸福路套房 A（請用虛構名稱）" autocomplete="off">
+        <label for="pRent">月租金（元，可不填）</label><input id="pRent" type="number" inputmode="numeric" min="0" autocomplete="off">
+        <label for="pSince">空出日期</label><input id="pSince" type="date">
+        <label for="pNote">備註（可不填）</label><input id="pNote" maxlength="100" autocomplete="off">
+        <label for="pWho">填寫人</label><input id="pWho" class="who" maxlength="20" autocomplete="name">
+        <button class="big" type="submit">儲存物件</button>
+        <button class="ghost" type="button" id="pCancel" style="width:100%;margin-top:10px" hidden>取消修改</button>
+      </form>
+    </details>
+    <h2 id="vacantHeading">招租中</h2>
+    <div id="vacantList"></div>
+    <details class="panel"><summary id="rentedHeading">已出租</summary><div id="rentedList"></div></details>
+  </section>
+
+  <section id="customerView" hidden>
+    <details class="panel" id="customerPanel">
+      <summary id="cHeading">＋ 新增詢問客戶</summary>
+      <form id="customerForm" novalidate>
+        <label for="cName">客戶稱呼</label><input id="cName" maxlength="20" placeholder="例：王先生（請用虛構稱呼）" autocomplete="off">
+        <label for="cProperty">想租的物件（可不填）</label><input id="cProperty" maxlength="30" list="propertyNames" autocomplete="off">
+        <datalist id="propertyNames"></datalist>
+        <label for="cDate">詢問日期</label><input id="cDate" type="date">
+        <label for="cNote">備註（可不填）</label><input id="cNote" maxlength="100" autocomplete="off">
+        <label for="cWho">填寫人</label><input id="cWho" class="who" maxlength="20" autocomplete="name">
+        <button class="big" type="submit">儲存客戶</button>
+        <button class="ghost" type="button" id="cCancel" style="width:100%;margin-top:10px" hidden>取消修改</button>
+      </form>
+    </details>
+    <div id="customerList"></div>
+  </section>
+
+  <p class="note">網址是公開的，請只填虛構的資料。</p>
 </main>
+
 <nav>
-  <button type="button" id="tabBoard">看板</button>
-  <button type="button" id="tabInput">回報數字</button>
+  <button type="button" data-view="home">戰情</button>
+  <button type="button" data-view="property">物件</button>
+  <button type="button" data-view="customer">客戶</button>
 </nav>
-<div id="qrBox" hidden>
-  <div id="qrPanel">
-    <div class="switch">
-      <button type="button" id="qrA">看板本身</button>
-      <button type="button" id="qrB">回報數字</button>
-    </div>
+
+<div id="signBox" class="overlay" hidden>
+  <div class="sheet">
+    <form id="signForm" novalidate>
+      <h2 id="signTitle" style="margin-top:0">簽約</h2>
+      <label for="sMoveIn">入住日期</label><input id="sMoveIn" type="date">
+      <label class="check" id="sRentRow"><input type="checkbox" id="sRent" checked><span id="sRentText"></span></label>
+      <button class="big" type="submit">確認簽約</button>
+      <button class="ghost" type="button" id="signCancel">取消</button>
+    </form>
+  </div>
+</div>
+
+<div id="qrBox" class="overlay" hidden>
+  <div class="sheet">
     <div id="qrImg"></div>
     <p id="qrUrl"></p>
-    <p id="qrHint"></p>
-    <button type="button" id="qrClose">關閉</button>
+    <p id="qrHint" style="text-align:center;font-weight:700"></p>
+    <button type="button" class="ghost" id="qrClose">關閉</button>
   </div>
 </div>
 <div id="toast" hidden></div>
@@ -132,46 +227,31 @@ var CONFIG = {
 <script>
 (function () {
   "use strict";
+  var KINDS = ["property", "customer", "exposure"];
   var MODES = {
-    local: { bar: "💻 本機檔案｜只在這台電腦。別人、你的手機都打不開。",
-             qr: "這是你電腦裡的檔案位置，手機掃了打不開。要放上網才行。",
-             where: "數字只會存在這台裝置（還沒接雲端）。" },
-    web:   { bar: "🌐 已放上網｜大家都打得開；但回報的數字只存在『那一支手機』，別人看不到。",
-             qr: "大家都打得開；但現在回報的數字只存在對方的手機，你的看板看不到。",
-             where: "數字只會存在這支手機（還沒接雲端），別人看不到。" },
-    cloud: { bar: "🔄 已接雲端資料庫｜大家的回報都存進同一個資料庫，10 秒內同步。",
-             qr: "回報會存進雲端資料庫，你的看板 10 秒內更新。",
-             where: "數字會存進雲端資料庫，大家的看板 10 秒內同步。" }
+    local: { bar: "💻 本機檔案｜只在這台電腦，別人打不開。", qr: "這是你電腦裡的檔案位置，手機掃了打不開。" },
+    web:   { bar: "🌐 已放上網｜資料只存在這支手機，別人看不到。", qr: "大家都打得開，但資料只存在各自的手機。" },
+    cloud: { bar: "🔄 已接雲端資料庫｜大家看到同一份資料，10 秒內同步。", qr: "掃了就能一起記錄，10 秒內同步。" }
   };
-  var KEY = "board:" + CONFIG.board;
-  var isLocal = /^(file|data):/i.test(location.href);
-  var mode = null, db = null, openConfig = "", rows = [], memory = {}, qrTarget = "board", updating = false;
+  var STORE = "board:" + CONFIG.board;
+  var mode = null, db = null, memory = {}, signing = null, editing = { property: null, customer: null };
+  var records = { property: [], customer: [], exposure: [] };
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
+    return String(s === undefined || s === null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
-  function daysAgo(n) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return d; }
   function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
-  function hm(d) { return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
-  function round1(n) { return Math.round(n * 10) / 10 + 0; }
+  function today() { return ymd(new Date()); }
+  function daysAgo(n) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return ymd(d); }
+  function dayNumber(s) { var p = String(s).split("-"); return Date.UTC(p[0], p[1] - 1, p[2]) / 86400000; }
+  function between(from, to) { return Math.round(dayNumber(to) - dayNumber(from)); }
+  function short(s) { var p = String(s || "").split("-"); return p.length === 3 ? Number(p[1]) + "/" + Number(p[2]) : ""; }
 
-  /* 範例數字：用日期算出來，每台裝置都一樣 */
-  function sample(m, index, date) {
-    var day = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
-    var f = 0.35 + 0.45 * Math.sin(day * 1.7 + index * 2.1);
-    var gap = Math.abs(m.target - m.red);
-    return round1(m.better === "high" ? m.target - gap * f : m.target + gap * f);
-  }
-  function lightOf(m, v) {
-    if (m.better === "high") return v < m.red ? "red" : v >= m.target ? "green" : "yellow";
-    return v > m.red ? "red" : v <= m.target ? "green" : "yellow";
-  }
-
-  /* 這台裝置的儲存；localStorage 不能用就放記憶體 */
+  /* ---------- 儲存：雲端 records 表，沒有 config.json 就存這台裝置 ---------- */
   function storeGet(k) {
     try { var v = window.localStorage.getItem(k); if (v !== null) return v; } catch (e) {}
     return memory[k] || null;
@@ -180,122 +260,378 @@ var CONFIG = {
     memory[k] = v;
     try { window.localStorage.setItem(k, v); } catch (e) {}
   }
-  function localRows() {
-    try { var a = JSON.parse(storeGet(KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  function localAll() {
+    try { var a = JSON.parse(storeGet(STORE)); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
-
-  function api(path, options) {
+  function api(path, method, body) {
     var headers = { "apikey": db.supabaseKey, "Content-Type": "application/json" };
-    if (options && options.method === "POST") headers["Prefer"] = "return=minimal";
-    var init = { method: (options && options.method) || "GET", headers: headers, cache: "no-store" };
-    if (options && options.body) init.body = options.body;
+    if (method) headers["Prefer"] = "return=representation";
+    var init = { method: method || "GET", headers: headers, cache: "no-store" };
+    if (body) init.body = JSON.stringify(body);
     return fetch(db.supabaseUrl.replace(/\/+$/, "") + "/rest/v1/" + path, init).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
-      return r;
+      return r.json();
     });
   }
+  function readKind(kind) {
+    if (mode !== "cloud") {
+      return Promise.resolve(localAll().filter(function (r) { return r.kind === kind; }).reverse().slice(0, 200));
+    }
+    return api("records?select=*&board=eq." + encodeURIComponent(CONFIG.board) + "&kind=eq." + kind + "&order=created_at.desc&limit=200");
+  }
+  function addRecord(kind, data, status, reporter) {
+    var row = { board: CONFIG.board, kind: kind, data: data, status: status, reporter: reporter };
+    if (mode === "cloud") return api("records", "POST", row);
+    var all = localAll();
+    row.id = Date.now() + "-" + Math.floor(Math.random() * 1e6);
+    row.created_at = row.updated_at = new Date().toISOString();
+    all.push(row);
+    storeSet(STORE, JSON.stringify(all));
+    return Promise.resolve([row]);
+  }
+  function updateRecord(rec, changes, status) {
+    var body = { data: Object.assign({}, rec.data, changes), status: status || rec.status, updated_at: new Date().toISOString() };
+    if (mode === "cloud") {
+      return api("records?id=eq." + encodeURIComponent(rec.id) + "&board=eq." + encodeURIComponent(CONFIG.board), "PATCH", body)
+        .then(function (rows) { if (!rows.length) throw new Error("沒有改到資料"); return rows; });
+    }
+    var all = localAll();
+    all.forEach(function (r) { if (r.id === rec.id) Object.assign(r, body); });
+    storeSet(STORE, JSON.stringify(all));
+    return Promise.resolve([]);
+  }
 
+  var loading = 0;
   function load() {
-    if (mode !== "cloud") { rows = localRows(); render(); return Promise.resolve(); }
-    var path = "readings?select=metric,value,reporter,day,created_at&board=eq." + encodeURIComponent(CONFIG.board) +
-               "&day=gte." + ymd(daysAgo(13)) + "&order=created_at";
-    return api(path).then(function (r) { return r.json(); }).then(function (data) {
-      rows = data; $("error").hidden = true; render();
+    var ticket = ++loading;
+    return Promise.all(KINDS.map(readKind)).then(function (lists) {
+      if (ticket !== loading) return;      // 較舊的讀取結果不覆蓋較新的
+      KINDS.forEach(function (kind, i) {
+        records[kind] = lists[i].filter(function (r) { return r.status !== "已刪除"; })
+          .map(function (r) { r.data = r.data || {}; return r; });
+      });
+      $("error").hidden = true;
+      render();
     }).catch(function (e) {
       $("error").textContent = "讀取失敗（" + e.message + "），10 秒後再試。";
-      $("error").hidden = false; render();
+      $("error").hidden = false;
+      render();
     });
   }
 
-  /* 最近 14 天：有回報就用當天最後一筆，沒有就用範例 */
-  function series(m, index) {
-    var out = [];
-    for (var n = 13; n >= 0; n--) {
-      var date = daysAgo(n), day = ymd(date), report = null;
-      rows.forEach(function (r) {
-        if (r.metric === m.id && r.day === day && (!report || new Date(r.created_at) >= new Date(report.created_at))) report = r;
-      });
-      out.push({ day: day, value: report ? Number(report.value) : sample(m, index, date), report: report });
+  /* ---------- 計算 ---------- */
+  function lightOf(m, v) { return v < m.red ? "red" : v >= m.target ? "green" : "yellow"; }
+  function exposureOn(day) {                 // 當天最後一筆回報；records 已按新到舊排列
+    for (var i = 0; i < records.exposure.length; i++) {
+      if (records.exposure[i].data.day === day) return records.exposure[i];
     }
-    return out;
+    return null;
+  }
+  function valueOn(id, day) {
+    if (id === "exposure") { var r = exposureOn(day); return r ? Number(r.data.count) || 0 : null; }
+    var field = { inquiry: "inquiredOn", viewing: "viewedOn", signing: "signedOn" }[id];
+    return records.customer.filter(function (c) { return c.data[field] === day; }).length;
+  }
+  function vacancyDays(p) { return p.data.vacantSince ? Math.max(0, between(p.data.vacantSince, today())) : 0; }
+  function vacancyLight(days) {
+    return days >= CONFIG.vacancyRedDays ? "red" : days >= CONFIG.vacancyRedDays / 2 ? "yellow" : "green";
+  }
+  function careDue(c) {                       // 入住隔天起要關心，直到按「已關心」
+    return c.status === "簽約" && !!c.data.moveInOn && !c.data.caredOn && between(c.data.moveInOn, today()) >= 1;
   }
 
-  function chart(m, points) {
-    var W = 320, H = 90, P = 8;
-    var all = points.map(function (p) { return p.value; }).concat([m.target, m.red]);
-    var min = Math.min.apply(null, all), max = Math.max.apply(null, all);
-    if (min === max) { max = min + 1; min = min - 0.2; }
+  /* ---------- 畫面 ---------- */
+  function chart(m, values) {
+    var W = 320, H = 70, P = 7;
+    var nums = values.filter(function (v) { return v !== null; }).concat([m.target, m.red, 0]);
+    var max = Math.max.apply(null, nums), min = 0;
+    if (max <= min) max = 1;
     function y(v) { return (H - P - (v - min) / (max - min) * (H - 2 * P)).toFixed(1); }
-    function x(i) { return (P + i * (W - 2 * P) / (points.length - 1)).toFixed(1); }
-    function guide(v, color, dash, offset) {
-      return '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + color +
-             '" stroke-width="2" stroke-dasharray="' + dash + '" stroke-dashoffset="' + offset + '"/>';
+    function x(i) { return (P + i * (W - 2 * P) / (values.length - 1)).toFixed(1); }
+    function guide(v, color) {
+      return '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + color + '" stroke-width="2" stroke-dasharray="6 6"/>';
     }
-    var same = m.target === m.red;
-    var line = points.map(function (p, i) { return x(i) + "," + y(p.value); }).join(" ");
-    var last = points[points.length - 1];
+    var points = [], dots = "";
+    values.forEach(function (v, i) {
+      if (v === null) return;
+      points.push(x(i) + "," + y(v));
+      dots += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="2.5" fill="#14275a"/>';
+    });
     return '<svg class="spark" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="最近 14 天走勢">' +
-      '<polyline points="' + line + '" fill="none" stroke="#14275a" stroke-width="2.5" stroke-linejoin="round"/>' +
-      guide(m.target, "#1e8e3e", "6 6", 0) + guide(m.red, "#d32f2f", "6 6", same ? 6 : 0) +
-      '<circle cx="' + x(points.length - 1) + '" cy="' + y(last.value) + '" r="4.5" fill="#14275a"/></svg>' +
-      '<div class="legend"><span>14 天前</span><span><span style="color:#1e8e3e">┅ 目標</span>　<span style="color:#d32f2f">┅ 紅燈線</span></span><span>今天</span></div>';
+      '<polyline points="' + points.join(" ") + '" fill="none" stroke="#14275a" stroke-width="2.5" stroke-linejoin="round"/>' + dots +
+      guide(m.target, "#1e8e3e") + guide(m.red, "#d32f2f") + "</svg>";
+  }
+
+  function metricCard(m) {
+    var values = [];
+    for (var n = 13; n >= 0; n--) values.push(valueOn(m.id, daysAgo(n)));
+    var now = values[13], before = values[12];
+    var light = now === null ? "" : lightOf(m, now);
+    var change = "";
+    if (now !== null && before !== null) {
+      var diff = now - before;
+      change = "比昨天 " + (diff === 0 ? "<b>持平</b>" : '<b class="' + (diff > 0 ? "good" : "bad") + '">' + (diff > 0 ? "▲ " : "▼ ") + Math.abs(diff) + " " + m.unit + "</b>") + "｜";
+    }
+    var who = "";
+    if (m.id === "exposure") {
+      var r = exposureOn(today());
+      who = r ? '<div class="info">' + esc(r.reporter) + " 回報</div>" : '<div class="info">今天還沒有人回報</div>';
+    }
+    return '<article class="card ' + light + '" data-metric="' + m.id + '"><div class="top"><h3>' + m.name + '</h3><span class="light">' +
+      ({ red: "● 紅燈", yellow: "● 黃燈", green: "● 綠燈" }[light] || "未回報") + "</span></div>" +
+      '<div class="value">' + (now === null ? "—" : now) + "<small>" + m.unit + "</small></div>" + who +
+      '<div class="info">' + change + "目標 " + m.target + "｜低於 " + m.red + " 紅燈</div>" + chart(m, values) + "</article>";
+  }
+
+  function button(action, rec, label, cls) {
+    return '<button type="button" class="' + (cls || "") + '" data-action="' + action + '" data-id="' + esc(rec.id) + '">' + label + "</button>";
+  }
+
+  function propertyCard(p) {
+    var vacant = p.status === "招租中", days = vacancyDays(p), light = vacant ? vacancyLight(days) : "";
+    var d = p.data;
+    return '<article class="card ' + light + '"><div class="top"><h3>' + esc(d.name) + '</h3><span class="light">' +
+      (vacant ? "空置 " + days + " 天" : "已出租") + "</span></div>" +
+      '<div class="info">' + (d.rent ? "月租 " + Number(d.rent).toLocaleString("zh-TW") + " 元｜" : "") +
+      (vacant ? short(d.vacantSince) + " 空出" : short(d.rentedOn) + " 出租") + "｜" + esc(p.reporter) + " 填寫</div>" +
+      (d.note ? '<div class="info">' + esc(d.note) + "</div>" : "") +
+      '<div class="actions">' + (vacant ? button("rent", p, "已出租", "main") : button("vacate", p, "重新招租", "main")) +
+      button("editProperty", p, "修改") + button("removeProperty", p, "刪除", "quiet") + "</div></article>";
+  }
+
+  function customerCard(c) {
+    var d = c.data, due = careDue(c);
+    var light = due ? "red" : c.status === "詢問" ? "yellow" : c.status === "未成交" ? "" : "green";
+    var steps = "詢問 " + short(d.inquiredOn) + (d.viewedOn ? " → 帶看 " + short(d.viewedOn) : "") +
+      (d.signedOn ? " → 簽約 " + short(d.signedOn) : "");
+    var care = "";
+    if (c.status === "簽約" && d.moveInOn) {
+      care = '<div class="info">入住 ' + short(d.moveInOn) + (d.caredOn ? "｜" + short(d.caredOn) + " 已關心" : due ? "｜<b class=\"bad\">要關心房客了</b>" : "｜隔天提醒關心") + "</div>";
+    }
+    var actions = "";
+    if (c.status === "詢問") actions = button("view", c, "已帶看", "main") + button("lost", c, "未成交");
+    if (c.status === "帶看") actions = button("sign", c, "簽約", "main") + button("lost", c, "未成交");
+    if (c.status === "簽約" && !d.caredOn && d.moveInOn && between(d.moveInOn, today()) >= 1) actions = button("care", c, "已關心", "main");
+    if (c.status === "未成交") actions = button("reopen", c, "重新追蹤", "main");
+    return '<article class="card ' + light + '"><div class="top"><h3>' + esc(d.name) + '</h3><span class="light">' + esc(c.status) + "</span></div>" +
+      (d.property ? '<div class="info">想租：' + esc(d.property) + "</div>" : "") +
+      '<div class="info">' + steps + "｜" + esc(c.reporter) + " 填寫</div>" + care +
+      (d.note ? '<div class="info">' + esc(d.note) + "</div>" : "") +
+      '<div class="actions">' + actions + button("editCustomer", c, "修改") + button("removeCustomer", c, "刪除", "quiet") + "</div></article>";
   }
 
   function render() {
-    var reds = 0;
-    var html = CONFIG.metrics.map(function (m, i) {
-      var points = series(m, i + 1), today = points[13], yesterday = points[12];
-      var light = lightOf(m, today.value);
-      if (light === "red") reds++;
-      var diff = round1(today.value - yesterday.value);
-      var good = m.better === "high" ? diff > 0 : diff < 0;
-      var change = diff === 0 ? "<b>持平</b>" :
-        '<b class="' + (good ? "good" : "bad") + '">' + (diff > 0 ? "▲ " : "▼ ") + Math.abs(diff) + " " + m.unit + "</b>";
-      var who = today.report ?
-        esc(today.report.reporter) + " " + hm(new Date(today.report.created_at)) + " 回報" :
-        "今天還沒有人回報（顯示範例數字）";
-      var redText = (m.better === "high" ? "低於 " : "超過 ") + m.red + " " + m.unit;
-      return '<article class="card ' + light + '" data-id="' + m.id + '">' +
-        '<div class="top"><h2>' + esc(m.name) + '</h2><span class="light">' +
-        { red: "● 紅燈", yellow: "● 黃燈", green: "● 綠燈" }[light] + "</span></div>" +
-        '<div class="value">' + today.value + "<small>" + m.unit + "</small></div>" +
-        '<div class="info">' + who + "</div>" +
-        '<div class="info">目標 ' + m.target + " " + m.unit + "｜紅燈：" + redText + "</div>" +
-        '<div class="info">比昨天 ' + change + "</div>" +
-        chart(m, points) + "</article>";
-    }).join("");
-    $("cards").innerHTML = html;
-    $("summary").textContent = reds ? "🔴 今天有 " + reds + " 個紅燈" : "🟢 今天有 0 個紅燈";
+    var vacant = records.property.filter(function (p) { return p.status === "招租中"; })
+      .sort(function (a, b) { return vacancyDays(b) - vacancyDays(a); });
+    var rented = records.property.filter(function (p) { return p.status === "已出租"; });
+    var overdue = vacant.filter(function (p) { return vacancyDays(p) >= CONFIG.vacancyRedDays; });
+    var care = records.customer.filter(careDue);
+
+    var reds = CONFIG.metrics.filter(function (m) {
+      var v = valueOn(m.id, today());
+      return v !== null && lightOf(m, v) === "red";
+    }).length + (overdue.length ? 1 : 0) + (care.length ? 1 : 0);
+    $("summary").textContent = (reds ? "🔴" : "🟢") + " 今天有 " + reds + " 個紅燈";
     $("summary").className = reds ? "bad" : "";
-    $("meta").textContent = "更新 " + hm(new Date()) + "｜第 " + APP_VERSION + " 版";
+
+    var todo = "";
+    if (overdue.length) {
+      todo += '<article class="card red" id="todoVacant"><div class="top"><h3>空置滿 ' + CONFIG.vacancyRedDays + " 天</h3><span class=\"light\">" + overdue.length + " 件</span></div>" +
+        overdue.map(function (p) { return '<div class="info">' + esc(p.data.name) + "（" + vacancyDays(p) + " 天）</div>"; }).join("") +
+        '<div class="actions"><button type="button" data-action="goProperty">去看物件</button></div></article>';
+    }
+    if (care.length) {
+      todo += '<article class="card red" id="todoCare"><div class="top"><h3>入住後要關心</h3><span class="light">' + care.length + " 位</span></div>" +
+        care.map(function (c) {
+          return '<div class="info">' + esc(c.data.name) + "（" + short(c.data.moveInOn) + " 入住" + (c.data.property ? "，" + esc(c.data.property) : "") + "）</div>" +
+            '<div class="actions">' + button("care", c, "已關心 " + esc(c.data.name), "main") + "</div>";
+        }).join("") + "</article>";
+    }
+    $("todos").innerHTML = todo || '<div class="card green"><div class="info">目前沒有空置超過期限的物件，也沒有待關心的房客。</div></div>';
+    $("metricCards").innerHTML = CONFIG.metrics.map(metricCard).join("");
+
+    $("vacantHeading").textContent = "招租中（" + vacant.length + "）";
+    $("vacantList").innerHTML = vacant.map(propertyCard).join("") || '<div class="empty">還沒有招租中的物件，點上面「新增」。</div>';
+    $("rentedHeading").textContent = "已出租（" + rented.length + "）";
+    $("rentedList").innerHTML = rented.map(propertyCard).join("") || '<div class="empty">還沒有。</div>';
+    $("propertyNames").innerHTML = vacant.map(function (p) { return '<option value="' + esc(p.data.name) + '">'; }).join("");
+
+    var groups = [["要關心的房客", care],
+      ["詢問中", records.customer.filter(function (c) { return c.status === "詢問"; })],
+      ["已帶看", records.customer.filter(function (c) { return c.status === "帶看"; })],
+      ["已簽約", records.customer.filter(function (c) { return c.status === "簽約" && !careDue(c); })],
+      ["未成交", records.customer.filter(function (c) { return c.status === "未成交"; })]];
+    $("customerList").innerHTML = groups.filter(function (g) { return g[1].length; }).map(function (g) {
+      return "<h2>" + g[0] + "（" + g[1].length + "）</h2>" + g[1].map(customerCard).join("");
+    }).join("") || '<div class="empty">還沒有客戶紀錄，有人詢問就點上面「新增」。</div>';
+
+    var now = new Date();
+    $("meta").textContent = "更新 " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + "｜第 " + APP_VERSION + " 版";
   }
 
-  /* 分頁 */
-  function showView(view, push) {
-    var input = view === "input";
-    $("boardView").hidden = input;
-    $("inputView").hidden = !input;
-    $("tabBoard").className = input ? "" : "on";
-    $("tabInput").className = input ? "on" : "";
-    if (push) {
-      try { history.replaceState(null, "", baseUrl() + (input ? "?view=input" : "")); } catch (e) {}
+  /* ---------- 操作 ---------- */
+  var toastTimer;
+  function toast(text) {
+    $("toast").textContent = text;
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { $("toast").hidden = true; }, 3000);
+  }
+  function save(promise, done) {
+    return promise.then(function () {
+      toast(mode === "cloud" ? "已存進雲端資料庫" : "已存在這支手機（還沒接雲端）");
+      if (done) done();
+      return load();
+    }).catch(function (e) { toast("儲存失敗（" + e.message + "），請再試一次"); });
+  }
+  function find(kind, id) {
+    return records[kind].filter(function (r) { return String(r.id) === id; })[0];
+  }
+  function latest(kind, rec) { return rec && (find(kind, String(rec.id)) || rec); }   // 送出時用最新的那一份
+  function rememberName(who) {                // 填過一次名字，其他空白的「填寫人」自動帶入
+    storeSet("board:name", who);
+    document.querySelectorAll(".who").forEach(function (i) { if (!i.value) i.value = who; });
+  }
+  function showView(view) {
+    ["home", "property", "customer"].forEach(function (v) { $(v + "View").hidden = v !== view; });
+    document.querySelectorAll("nav button").forEach(function (b) { b.className = b.dataset.view === view ? "on" : ""; });
+    window.scrollTo(0, 0);
+  }
+
+  function resetProperty() {
+    editing.property = null;
+    $("propertyForm").reset();
+    $("pSince").value = today();
+    $("pWho").value = storeGet("board:name") || "";
+    $("pHeading").textContent = "＋ 新增招租物件";
+    $("pCancel").hidden = true;
+    $("propertyPanel").open = false;
+  }
+  function resetCustomer() {
+    editing.customer = null;
+    $("customerForm").reset();
+    $("cDate").value = today();
+    $("cWho").value = storeGet("board:name") || "";
+    $("cHeading").textContent = "＋ 新增詢問客戶";
+    $("cCancel").hidden = true;
+    $("customerPanel").open = false;
+  }
+
+  function act(action, id) {
+    if (action === "goProperty") return showView("property");
+    var kind = /Property$|^rent$|^vacate$/.test(action) ? "property" : "customer";
+    var rec = find(kind, id);
+    if (!rec) return;
+    var d = rec.data;
+    if (action === "rent") return save(updateRecord(rec, { rentedOn: today() }, "已出租"));
+    if (action === "vacate") return save(updateRecord(rec, { vacantSince: today(), rentedOn: "" }, "招租中"));
+    if (action === "view") return save(updateRecord(rec, { viewedOn: today() }, "帶看"));
+    if (action === "lost") return save(updateRecord(rec, {}, "未成交"));
+    if (action === "reopen") return save(updateRecord(rec, {}, d.viewedOn ? "帶看" : "詢問"));
+    if (action === "care") return save(updateRecord(rec, { caredOn: today() }));
+    if (action === "removeProperty" || action === "removeCustomer") {
+      if (window.confirm("確定刪除「" + (d.name || "") + "」？")) save(updateRecord(rec, {}, "已刪除"));
+      return;
+    }
+    if (action === "sign") {
+      signing = rec;
+      $("signTitle").textContent = (d.name || "") + " 簽約";
+      $("sMoveIn").value = today();
+      var match = records.property.filter(function (p) { return p.status === "招租中" && p.data.name === d.property; })[0];
+      $("sRentRow").hidden = !match;
+      $("sRent").checked = !!match;
+      $("sRentText").textContent = match ? "同時把「" + match.data.name + "」改為已出租" : "";
+      $("signBox").hidden = false;
+      return;
+    }
+    if (action === "editProperty") {
+      editing.property = rec;
+      $("pName").value = d.name || ""; $("pRent").value = d.rent || ""; $("pSince").value = d.vacantSince || today();
+      $("pNote").value = d.note || ""; $("pWho").value = rec.reporter || "";
+      $("pHeading").textContent = "修改物件"; $("pCancel").hidden = false; $("propertyPanel").open = true;
+      $("pWho").disabled = true;
+      window.scrollTo(0, 0);
+    }
+    if (action === "editCustomer") {
+      editing.customer = rec;
+      $("cName").value = d.name || ""; $("cProperty").value = d.property || ""; $("cDate").value = d.inquiredOn || today();
+      $("cNote").value = d.note || ""; $("cWho").value = rec.reporter || "";
+      $("cHeading").textContent = "修改客戶"; $("cCancel").hidden = false; $("customerPanel").open = true;
+      $("cWho").disabled = true;
       window.scrollTo(0, 0);
     }
   }
-  function baseUrl() { return location.href.split("#")[0].split("?")[0]; }
 
-  /* QR Code */
+  function submitForm(form, handler) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!mode) return;
+      var btn = form.querySelector('[type="submit"]');
+      if (btn.disabled) return;
+      var promise = handler();
+      if (!promise) return;
+      btn.disabled = true;
+      promise.then(function () { btn.disabled = false; });
+    });
+  }
+
+  submitForm($("exposureForm"), function () {
+    var raw = $("eCount").value.trim(), count = Number(raw), who = $("eWho").value.trim();
+    if (raw === "" || !isFinite(count) || count < 0) return toast("請輸入今天的曝光次數");
+    if (!who) return toast("請填寫人名");
+    rememberName(who);
+    return save(addRecord("exposure", { day: today(), count: count }, "已回報", who), function () { $("eCount").value = ""; });
+  });
+
+  submitForm($("propertyForm"), function () {
+    var name = $("pName").value.trim(), since = $("pSince").value, who = $("pWho").value.trim(), rec = latest("property", editing.property);
+    if (!name) return toast("請填物件名稱");
+    if (!since) return toast("請選空出日期");
+    if (!who && !rec) return toast("請填寫人名");
+    var data = { name: name, rent: Number($("pRent").value) || 0, vacantSince: since, note: $("pNote").value.trim() };
+    if (!rec) rememberName(who);
+    return save(rec ? updateRecord(rec, data) : addRecord("property", data, "招租中", who),
+      function () { $("pWho").disabled = false; resetProperty(); });
+  });
+
+  submitForm($("customerForm"), function () {
+    var name = $("cName").value.trim(), date = $("cDate").value, who = $("cWho").value.trim(), rec = latest("customer", editing.customer);
+    if (!name) return toast("請填客戶稱呼");
+    if (!date) return toast("請選詢問日期");
+    if (!who && !rec) return toast("請填寫人名");
+    var data = { name: name, property: $("cProperty").value.trim(), inquiredOn: date, note: $("cNote").value.trim() };
+    if (!rec) rememberName(who);
+    return save(rec ? updateRecord(rec, data) : addRecord("customer", data, "詢問", who),
+      function () { $("cWho").disabled = false; resetCustomer(); });
+  });
+
+  submitForm($("signForm"), function () {
+    var moveIn = $("sMoveIn").value, rec = latest("customer", signing);
+    if (!moveIn) return toast("請選入住日期");
+    var match = $("sRent").checked && records.property.filter(function (p) { return p.status === "招租中" && p.data.name === rec.data.property; })[0];
+    var work = updateRecord(rec, { signedOn: today(), moveInOn: moveIn }, "簽約");
+    if (match) work = work.then(function () { return updateRecord(match, { rentedOn: today() }, "已出租"); });
+    return save(work, function () { $("signBox").hidden = true; });
+  });
+
+  document.querySelector("main").addEventListener("click", function (event) {
+    var b = event.target.closest("[data-action]");
+    if (b && mode) act(b.dataset.action, b.dataset.id);
+  });
+  document.querySelectorAll("nav button").forEach(function (b) { b.onclick = function () { showView(b.dataset.view); }; });
+  $("signCancel").onclick = function () { $("signBox").hidden = true; };
+  $("pCancel").onclick = function () { $("pWho").disabled = false; resetProperty(); };
+  $("cCancel").onclick = function () { $("cWho").disabled = false; resetCustomer(); };
+
+  /* ---------- QR Code ---------- */
   function drawQr() {
-    var url = baseUrl() + (qrTarget === "input" ? "?view=input" : "");
-    $("qrA").className = qrTarget === "board" ? "on" : "";
-    $("qrB").className = qrTarget === "input" ? "on" : "";
     if (!/^(https?|file):/i.test(location.href)) {
       $("qrImg").textContent = "請用電腦的瀏覽器打開 index.html 再按 QR";
-      $("qrUrl").textContent = ""; $("qrHint").textContent = "";
       return;
     }
+    var url = location.href.split("#")[0].split("?")[0];
     $("qrUrl").textContent = url;
-    $("qrHint").textContent = MODES[mode || (isLocal ? "local" : "web")].qr;
+    $("qrHint").textContent = MODES[mode || "web"].qr;
     if (typeof window.qrcode !== "function") {
       $("qrImg").textContent = "QR 元件載入中…（需要網路）";
       setTimeout(function () { if (!$("qrBox").hidden) drawQr(); }, 1000);
@@ -306,123 +642,40 @@ var CONFIG = {
     q.make();
     $("qrImg").innerHTML = q.createSvgTag({ cellSize: 6, margin: 24, scalable: true });
   }
+  $("qrBtn").onclick = function () { $("qrBox").hidden = false; drawQr(); };
+  $("qrClose").onclick = function () { $("qrBox").hidden = true; };
 
-  var toastTimer;
-  function toast(text, ms) {
-    $("toast").textContent = text;
-    $("toast").hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { $("toast").hidden = true; }, ms || 3000);
-  }
+  /* iOS 主畫面圖示 */
+  try {
+    var c = document.createElement("canvas");
+    c.width = c.height = 180;
+    var g = c.getContext("2d");
+    g.fillStyle = "#14275a"; g.fillRect(0, 0, 180, 180);
+    g.fillStyle = "#fff"; g.font = "bold 110px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(CONFIG.company.charAt(0), 90, 96);
+    var link = document.createElement("link");
+    link.rel = "apple-touch-icon"; link.href = c.toDataURL("image/png");
+    document.head.appendChild(link);
+  } catch (e) {}
 
-  function submit(event) {
-    event.preventDefault();
-    var raw = $("fValue").value.trim(), value = Number(raw), name = $("fName").value.trim();
-    if (raw === "" || !isFinite(value) || value < 0) { $("result").textContent = "請輸入今天的數值（0 以上）"; return; }
-    if (!name) { $("result").textContent = "請填名字"; return; }
-    var record = { board: CONFIG.board, metric: $("fMetric").value, value: value, reporter: name, day: ymd(new Date()) };
-    storeSet("board:name", name);
-    $("send").disabled = true;
-    $("result").textContent = "送出中…";
-    var done = function (message) {
-      $("send").disabled = false;
-      $("fValue").value = "";
-      $("result").textContent = message;
-      toast(message);
-      load();
-    };
-    if (mode === "cloud") {
-      api("readings", { method: "POST", body: JSON.stringify(record) })
-        .then(function () { done("已存進雲端資料庫"); })
-        .catch(function (e) { $("send").disabled = false; $("result").textContent = "送出失敗（" + e.message + "），請再試一次"; });
-    } else {
-      record.created_at = new Date().toISOString();
-      var all = localRows().filter(function (r) { return r.day >= ymd(daysAgo(13)); });
-      all.push(record);
-      storeSet(KEY, JSON.stringify(all));
-      done("已存在這支手機（還沒接雲端）");
-    }
-  }
-
-  /* config.json 與自動換新版 */
-  function fetchConfig() {
-    return fetch("config.json?t=" + Date.now(), { cache: "no-store" })
-      .then(function (r) { return r.ok ? r.text() : ""; })
-      .catch(function () { return ""; });
-  }
-  function checkVersion() {
-    if (updating) return;
-    fetch("index.html?vcheck=" + Date.now(), { cache: "no-store" })
-      .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
-      .then(function (html) {
-        return fetchConfig().then(function (config) {
-          var found = html.match(/APP_VERSION\s*=\s*"([^"]*)"/);
-          if (updating || !((found && found[1] !== APP_VERSION) || config !== openConfig)) return;
-          updating = true;
-          toast("有新版，3 秒後自動更新", 4000);
-          setTimeout(function () {
-            var u = new URL(location.href);
-            u.searchParams.set("v", Date.now().toString(36));
-            location.replace(u.toString());
-          }, 3000);
-        });
-      })
-      .catch(function () {});
-  }
-
-  function start(newMode) {
-    mode = newMode;
+  /* ---------- 開始 ---------- */
+  $("title").textContent = CONFIG.title;
+  $("eWho").value = storeGet("board:name") || "";
+  resetProperty();
+  resetCustomer();
+  var view = (location.search.match(/[?&]view=(property|customer)/) || [])[1] || "home";
+  showView(view);
+  window.openConfigText.then(function (text) {
+    try {
+      var cfg = JSON.parse(text);
+      if (cfg && cfg.supabaseUrl && cfg.supabaseKey) db = cfg;
+    } catch (e) {}
+    mode = /^(file|data):/i.test(location.href) ? "local" : db ? "cloud" : "web";
     $("mode").textContent = MODES[mode].bar;
     $("mode").className = mode;
-    $("where").textContent = MODES[mode].where;
-    $("send").disabled = false;
     load();
     setInterval(load, 10000);
-    if (mode !== "local") setInterval(checkVersion, 30000);
-  }
-
-  function appleIcon() {
-    try {
-      var c = document.createElement("canvas");
-      c.width = c.height = 180;
-      var g = c.getContext("2d");
-      g.fillStyle = "#14275a"; g.fillRect(0, 0, 180, 180);
-      g.fillStyle = "#fff"; g.font = "bold 110px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(CONFIG.company.charAt(0), 90, 96);
-      var link = document.createElement("link");
-      link.rel = "apple-touch-icon"; link.href = c.toDataURL("image/png");
-      document.head.appendChild(link);
-    } catch (e) {}
-  }
-
-  window.__board = { lightOf: lightOf, sample: sample };
-  $("title").textContent = CONFIG.title;
-  $("fMetric").innerHTML = CONFIG.metrics.map(function (m) {
-    return '<option value="' + m.id + '">' + esc(m.name) + "（" + m.unit + "）</option>";
-  }).join("");
-  $("fName").value = storeGet("board:name") || "";
-  $("form").addEventListener("submit", submit);
-  $("tabBoard").onclick = function () { showView("board", true); };
-  $("tabInput").onclick = function () { showView("input", true); };
-  $("qrBtn").onclick = function () { qrTarget = "board"; $("qrBox").hidden = false; drawQr(); };
-  $("qrA").onclick = function () { qrTarget = "board"; drawQr(); };
-  $("qrB").onclick = function () { qrTarget = "input"; drawQr(); };
-  $("qrClose").onclick = function () { $("qrBox").hidden = true; };
-  showView(/[?&]view=input(&|#|$)/.test(location.href) ? "input" : "board", false);
-  appleIcon();
-
-  if (isLocal) {
-    start("local");
-  } else {
-    fetchConfig().then(function (text) {
-      openConfig = text;
-      try {
-        var c = JSON.parse(text);
-        if (c && c.supabaseUrl && c.supabaseKey) db = c;
-      } catch (e) {}
-      start(db ? "cloud" : "web");
-    });
-  }
+  });
 })();
 </script>
 </body>
