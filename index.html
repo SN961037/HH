@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <script>
 /* ===== 設定區（要改公司、數字、目標，改這裡就好） ===== */
-var APP_VERSION = "1";
+var APP_VERSION = "2";
 var CONFIG = {
   company: "心巢房屋",
   board: "HH-4k5u",            // 看板代號：全班共用資料庫時，靠它分開資料
   metrics: [
     // better: "high" 越高越好（低於紅燈線亮紅燈）；"low" 越低越好（超過紅燈線亮紅燈）
-    { id: "m1", name: "曝光數", unit: "次", target: 500, red: 200, better: "high" },
+    { id: "m1", name: "曝光數", unit: "次", target: 10,  red: 8,   better: "high" },
     { id: "m2", name: "詢問數", unit: "組", target: 10,  red: 5,   better: "high" },
     { id: "m3", name: "帶看數", unit: "組", target: 5,   red: 2,   better: "high" },
     { id: "m4", name: "簽約數", unit: "件", target: 2,   red: 1,   better: "high" }
