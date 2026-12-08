@@ -1,6 +1,6 @@
 {
-  "name": "心巢房屋經營看板",
-  "short_name": "經營看板",
+  "name": "心巢招租戰情室",
+  "short_name": "招租戰情",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f2f4f8",
