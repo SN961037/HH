@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <script>
 /* ===== 自動換新版（獨立一段，其他程式出錯它也照跑） ===== */
-const APP_VERSION = "7";
+const APP_VERSION = "8";
 (function () {
   var local = /^(file|data):/i.test(location.href);
   function readConfig() {
@@ -43,26 +43,22 @@ const APP_VERSION = "7";
 })();
 </script>
 <script>
-/* ===== 設定區（要改名稱、目標、紅燈線，改這裡就好） ===== */
+/* ===== 設定區 ===== */
 var CONFIG = {
-  title: "心巢招租戰情室",
-  company: "心巢房屋",
-  board: "HH-r23g",          // 看板代號：全班共用資料庫時，靠它分開資料
-  vacancyRedDays: 14,        // 空置滿幾天亮紅燈
-  metrics: [                 // 低於 red 亮紅燈、達到 target 亮綠燈、中間黃燈
-    { id: "exposure", name: "曝光數", unit: "次", target: 10, red: 8 },
-    { id: "inquiry",  name: "詢問數", unit: "組", target: 10, red: 5 },
-    { id: "viewing",  name: "帶看數", unit: "組", target: 5,  red: 2 },
-    { id: "signing",  name: "簽約數", unit: "件", target: 10, red: 6 }
-  ]
+  title: "併購進度報告",
+  company: "心巢控股",
+  board: "HH-cpql",   // 看板代號：全班共用資料庫時，靠它分開資料
+  stages: ["初步接洽", "簽保密協議", "盡職調查", "議價中", "簽約", "交割"],
+  soonDays: 7,          // 下一步幾天內到期亮黃燈
+  staleDays: 14         // 幾天沒有回報進度亮紅燈
 };
 /* ===== 設定區結束 ===== */
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14275a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="招租戰情">
-<title>心巢招租戰情室</title>
+<meta name="apple-mobile-web-app-title" content="併購進度">
+<title>併購進度報告</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
@@ -82,39 +78,45 @@ var CONFIG = {
   #summary { font-size:23px; font-weight:800; margin:4px 4px 12px; }
   #summary.bad { color:var(--red); }
   #error { background:var(--red); color:#fff; border-radius:10px; padding:10px 14px; margin-bottom:10px; font-size:16px; }
+  .stats { display:flex; gap:8px; }
+  .stats div { flex:1; min-width:0; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 6px; text-align:center; }
+  .stats b { display:block; font-size:30px; line-height:1.2; overflow-wrap:anywhere; }
+  .stats span { font-size:14px; color:var(--muted); }
+  .stage { display:flex; align-items:center; gap:10px; margin:7px 0; font-size:16px; }
+  .stage span { width:6em; }
+  .stage i { flex:1; height:12px; background:var(--line); border-radius:99px; overflow:hidden; }
+  .stage i i { display:block; height:100%; background:var(--navy); }
+  .stage b { width:3em; text-align:right; }
   .card { background:var(--card); border:1px solid var(--line); border-left:10px solid var(--line); border-radius:14px; padding:13px 15px; margin-bottom:11px; }
   .card.red { border-left-color:var(--red); }
   .card.yellow { border-left-color:var(--yellow); }
   .card.green { border-left-color:var(--green); }
   .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   .top h3 { margin:0; font-size:20px; overflow-wrap:anywhere; }
-  .light { white-space:nowrap; border-radius:99px; padding:3px 13px; font-weight:800; font-size:16px; background:var(--line); }
+  .light { white-space:nowrap; border-radius:99px; padding:3px 13px; font-weight:800; font-size:15px; background:var(--line); }
   .red .light { background:var(--red); color:#fff; }
   .yellow .light { background:var(--yellow); }
   .green .light { background:var(--green); color:#fff; }
-  .value { font-size:52px; font-weight:800; line-height:1.15; }
-  .value small { font-size:19px; font-weight:600; margin-left:6px; }
+  .steps { display:flex; gap:4px; margin:10px 0 4px; }
+  .steps i { flex:1; height:8px; border-radius:99px; background:var(--line); }
+  .steps i.on { background:var(--navy); }
+  .next { font-weight:700; overflow-wrap:anywhere; margin-top:4px; }
   .info { font-size:15px; color:var(--muted); overflow-wrap:anywhere; }
-  .info b.good { color:var(--green); }
-  .info b.bad { color:var(--red); }
-  svg.spark { display:block; width:100%; height:auto; margin-top:6px; }
+  .card details { margin-top:6px; font-size:15px; }
+  .card details p { margin:6px 0; overflow-wrap:anywhere; }
+  .card summary { color:var(--muted); cursor:pointer; }
   .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .actions button, .ghost { border:2px solid var(--navy); background:#fff; color:var(--navy); border-radius:10px; padding:7px 13px; font-size:16px; font-weight:700; }
   .actions button.main { background:var(--navy); color:#fff; }
   .actions button.quiet { border-color:var(--line); color:var(--muted); font-weight:400; }
-  .empty { color:var(--muted); text-align:center; padding:14px; font-size:16px; }
+  .empty { color:var(--muted); text-align:center; padding:18px; font-size:16px; }
+  .switch { display:flex; gap:8px; margin-bottom:10px; }
+  .switch button { flex:1; border:2px solid var(--navy); background:#fff; color:var(--navy); border-radius:10px; padding:9px 4px; font-weight:700; font-size:16px; }
+  .switch button.on { background:var(--navy); color:#fff; }
   form label { display:block; font-weight:700; font-size:16px; margin:10px 2px 4px; }
-  form input, form textarea { width:100%; font-size:19px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
-  form label.check { display:flex; gap:10px; align-items:center; }
-  form label.check input { width:24px; height:24px; }
-  .big { width:100%; margin-top:14px; border:0; border-radius:12px; background:var(--navy); color:#fff; font-size:20px; font-weight:800; padding:15px; }
+  form input, form select, form textarea { width:100%; font-size:19px; padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  .big { width:100%; margin-top:16px; border:0; border-radius:12px; background:var(--navy); color:#fff; font-size:20px; font-weight:800; padding:15px; }
   .big:disabled { opacity:.5; }
-  details.panel { background:#fff; border:1px solid var(--line); border-radius:14px; padding:4px 15px; }
-  details.panel[open] { padding-bottom:15px; }
-  details summary { font-weight:800; padding:11px 0; cursor:pointer; }
-  .row { display:flex; gap:10px; align-items:flex-end; }
-  .row > div { flex:1; min-width:0; }
-  .row .big { width:auto; margin:0; padding:12px 20px; }
   .note { font-size:14px; color:var(--muted); text-align:center; margin:14px 8px; }
   nav { position:fixed; left:0; right:0; bottom:0; display:flex; background:#fff; border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
   nav button { flex:1; border:0; background:none; color:var(--muted); padding:15px 4px; border-top:4px solid transparent; }
@@ -132,7 +134,7 @@ var CONFIG = {
 <body>
 <header>
   <div>
-    <h1 id="title">心巢招租戰情室</h1>
+    <h1>併購進度報告</h1>
     <p id="meta"></p>
   </div>
   <button id="qrBtn" type="button">QR</button>
@@ -144,74 +146,58 @@ var CONFIG = {
 
   <section id="homeView">
     <div id="summary"></div>
-    <div id="todos"></div>
-    <h2>今天的招租數字</h2>
-    <form id="exposureForm" class="card" novalidate>
-      <div class="row">
-        <div><label for="eCount">今天曝光次數</label><input id="eCount" type="number" inputmode="numeric" min="0" step="1" autocomplete="off"></div>
-        <div><label for="eWho">填寫人</label><input id="eWho" class="who" maxlength="20" autocomplete="name"></div>
-        <button class="big" type="submit">回報</button>
-      </div>
-      <div class="info">詢問、帶看、簽約會從「客戶」頁的紀錄自動計算。</div>
+    <div class="stats">
+      <div><b id="sActive">0</b><span>進行中（件）</span></div>
+      <div><b id="sAmount">0</b><span>預估（萬元）</span></div>
+      <div><b id="sDone">0</b><span>已成交（件）</span></div>
+    </div>
+    <h2>各階段件數</h2>
+    <div class="card" id="stageList"></div>
+    <h2>要處理的事</h2>
+    <div id="todoList"></div>
+  </section>
+
+  <section id="dealView" hidden>
+    <div class="switch" id="filters"></div>
+    <div id="dealList"></div>
+  </section>
+
+  <section id="inputView" hidden>
+    <div class="switch">
+      <button type="button" data-form="new">新案件</button>
+      <button type="button" data-form="progress">回報進度</button>
+    </div>
+    <form id="newForm" class="card" novalidate>
+      <label for="nName">案件代號</label><input id="nName" maxlength="30" placeholder="例：A 公司（請用虛構名稱）" autocomplete="off">
+      <label for="nIndustry">產業（可不填）</label><input id="nIndustry" maxlength="20" placeholder="例：物業管理" autocomplete="off">
+      <label for="nAmount">預估金額（萬元，可不填，請填虛構數字）</label><input id="nAmount" type="number" inputmode="numeric" min="0" autocomplete="off">
+      <label for="nStage">目前階段</label><select id="nStage"></select>
+      <label for="nNext">下一步</label><input id="nNext" maxlength="60" placeholder="例：安排第二次會談" autocomplete="off">
+      <label for="nDue">下一步期限</label><input id="nDue" type="date">
+      <label for="nNote">最新進度（可不填）</label><textarea id="nNote" rows="3" maxlength="200"></textarea>
+      <label for="nWho">填寫人</label><input id="nWho" class="who" maxlength="20" autocomplete="name">
+      <button class="big" type="submit">新增案件</button>
     </form>
-    <div id="metricCards"></div>
+    <form id="progressForm" class="card" novalidate hidden>
+      <label for="uDeal">哪一件</label><select id="uDeal"></select>
+      <label for="uNote">最新進度</label><textarea id="uNote" rows="3" maxlength="200"></textarea>
+      <label for="uStage">目前階段</label><select id="uStage"></select>
+      <label for="uStatus">案件狀態</label><select id="uStatus"><option>進行中</option><option>暫緩</option><option>已成交</option><option>已放棄</option></select>
+      <label for="uNext">下一步</label><input id="uNext" maxlength="60" autocomplete="off">
+      <label for="uDue">下一步期限</label><input id="uDue" type="date">
+      <label for="uWho">填寫人</label><input id="uWho" class="who" maxlength="20" autocomplete="name">
+      <button class="big" type="submit">送出進度</button>
+    </form>
   </section>
 
-  <section id="propertyView" hidden>
-    <details class="panel" id="propertyPanel">
-      <summary id="pHeading">＋ 新增招租物件</summary>
-      <form id="propertyForm" novalidate>
-        <label for="pName">物件名稱</label><input id="pName" maxlength="30" placeholder="例：幸福路套房 A（請用虛構名稱）" autocomplete="off">
-        <label for="pRent">月租金（元，可不填）</label><input id="pRent" type="number" inputmode="numeric" min="0" autocomplete="off">
-        <label for="pSince">空出日期</label><input id="pSince" type="date">
-        <label for="pNote">備註（可不填）</label><input id="pNote" maxlength="100" autocomplete="off">
-        <label for="pWho">填寫人</label><input id="pWho" class="who" maxlength="20" autocomplete="name">
-        <button class="big" type="submit">儲存物件</button>
-        <button class="ghost" type="button" id="pCancel" style="width:100%;margin-top:10px" hidden>取消修改</button>
-      </form>
-    </details>
-    <h2 id="vacantHeading">招租中</h2>
-    <div id="vacantList"></div>
-    <details class="panel"><summary id="rentedHeading">已出租</summary><div id="rentedList"></div></details>
-  </section>
-
-  <section id="customerView" hidden>
-    <details class="panel" id="customerPanel">
-      <summary id="cHeading">＋ 新增詢問客戶</summary>
-      <form id="customerForm" novalidate>
-        <label for="cName">客戶稱呼</label><input id="cName" maxlength="20" placeholder="例：王先生（請用虛構稱呼）" autocomplete="off">
-        <label for="cProperty">想租的物件（可不填）</label><input id="cProperty" maxlength="30" list="propertyNames" autocomplete="off">
-        <datalist id="propertyNames"></datalist>
-        <label for="cDate">詢問日期</label><input id="cDate" type="date">
-        <label for="cNote">備註（可不填）</label><input id="cNote" maxlength="100" autocomplete="off">
-        <label for="cWho">填寫人</label><input id="cWho" class="who" maxlength="20" autocomplete="name">
-        <button class="big" type="submit">儲存客戶</button>
-        <button class="ghost" type="button" id="cCancel" style="width:100%;margin-top:10px" hidden>取消修改</button>
-      </form>
-    </details>
-    <div id="customerList"></div>
-  </section>
-
-  <p class="note">網址是公開的，請只填虛構的資料。</p>
+  <p class="note">網址是公開的、資料庫是全班共用的，請只填虛構的名稱和數字。</p>
 </main>
 
 <nav>
-  <button type="button" data-view="home">戰情</button>
-  <button type="button" data-view="property">物件</button>
-  <button type="button" data-view="customer">客戶</button>
+  <button type="button" data-view="home">總覽</button>
+  <button type="button" data-view="deal">案件</button>
+  <button type="button" data-view="input">新增</button>
 </nav>
-
-<div id="signBox" class="overlay" hidden>
-  <div class="sheet">
-    <form id="signForm" novalidate>
-      <h2 id="signTitle" style="margin-top:0">簽約</h2>
-      <label for="sMoveIn">入住日期</label><input id="sMoveIn" type="date">
-      <label class="check" id="sRentRow"><input type="checkbox" id="sRent" checked><span id="sRentText"></span></label>
-      <button class="big" type="submit">確認簽約</button>
-      <button class="ghost" type="button" id="signCancel">取消</button>
-    </form>
-  </div>
-</div>
 
 <div id="qrBox" class="overlay" hidden>
   <div class="sheet">
@@ -227,15 +213,15 @@ var CONFIG = {
 <script>
 (function () {
   "use strict";
-  var KINDS = ["property", "customer", "exposure"];
+  var KIND = "deal";
+  var STATUSES = ["進行中", "暫緩", "已成交", "已放棄"];
   var MODES = {
     local: { bar: "💻 本機檔案｜只在這台電腦，別人打不開。", qr: "這是你電腦裡的檔案位置，手機掃了打不開。" },
     web:   { bar: "🌐 已放上網｜資料只存在這支手機，別人看不到。", qr: "大家都打得開，但資料只存在各自的手機。" },
-    cloud: { bar: "🔄 已接雲端資料庫｜大家看到同一份資料，10 秒內同步。", qr: "掃了就能一起記錄，10 秒內同步。" }
+    cloud: { bar: "🔄 已接雲端資料庫｜大家看到同一份資料，10 秒內同步。", qr: "掃了就能一起回報，10 秒內同步。" }
   };
   var STORE = "board:" + CONFIG.board;
-  var mode = null, db = null, memory = {}, signing = null, editing = { property: null, customer: null };
-  var records = { property: [], customer: [], exposure: [] };
+  var mode = null, db = null, memory = {}, deals = [], loaded = false, filter = "進行中";
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -246,10 +232,10 @@ var CONFIG = {
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
   function today() { return ymd(new Date()); }
-  function daysAgo(n) { var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return ymd(d); }
   function dayNumber(s) { var p = String(s).split("-"); return Date.UTC(p[0], p[1] - 1, p[2]) / 86400000; }
   function between(from, to) { return Math.round(dayNumber(to) - dayNumber(from)); }
   function short(s) { var p = String(s || "").split("-"); return p.length === 3 ? Number(p[1]) + "/" + Number(p[2]) : ""; }
+  function money(n) { return Number(n || 0).toLocaleString("zh-TW"); }
 
   /* ---------- 儲存：雲端 records 表，沒有 config.json 就存這台裝置 ---------- */
   function storeGet(k) {
@@ -273,14 +259,14 @@ var CONFIG = {
       return r.json();
     });
   }
-  function readKind(kind) {
+  function readAll() {
     if (mode !== "cloud") {
-      return Promise.resolve(localAll().filter(function (r) { return r.kind === kind; }).reverse().slice(0, 200));
+      return Promise.resolve(localAll().filter(function (r) { return r.kind === KIND; }).reverse().slice(0, 200));
     }
-    return api("records?select=*&board=eq." + encodeURIComponent(CONFIG.board) + "&kind=eq." + kind + "&order=created_at.desc&limit=200");
+    return api("records?select=*&board=eq." + encodeURIComponent(CONFIG.board) + "&kind=eq." + KIND + "&order=created_at.desc&limit=200");
   }
-  function addRecord(kind, data, status, reporter) {
-    var row = { board: CONFIG.board, kind: kind, data: data, status: status, reporter: reporter };
+  function addRecord(data, status, reporter) {
+    var row = { board: CONFIG.board, kind: KIND, data: data, status: status, reporter: reporter };
     if (mode === "cloud") return api("records", "POST", row);
     var all = localAll();
     row.id = Date.now() + "-" + Math.floor(Math.random() * 1e6);
@@ -289,184 +275,146 @@ var CONFIG = {
     storeSet(STORE, JSON.stringify(all));
     return Promise.resolve([row]);
   }
-  function updateRecord(rec, changes, status) {
-    var body = { data: Object.assign({}, rec.data, changes), status: status || rec.status, updated_at: new Date().toISOString() };
-    if (mode === "cloud") {
-      return api("records?id=eq." + encodeURIComponent(rec.id) + "&board=eq." + encodeURIComponent(CONFIG.board), "PATCH", body)
-        .then(function (rows) { if (!rows.length) throw new Error("沒有改到資料"); return rows; });
-    }
-    var all = localAll();
-    all.forEach(function (r) { if (r.id === rec.id) Object.assign(r, body); });
-    storeSet(STORE, JSON.stringify(all));
-    return Promise.resolve([]);
+  /* 修改前先讀最新的一份，才不會蓋掉別人剛回報的進度 */
+  function updateRecord(id, change) {
+    return readAll().then(function (rows) {
+      var rec = rows.filter(function (r) { return String(r.id) === String(id); })[0];
+      if (!rec || rec.status === "已刪除") throw new Error("找不到這筆案件");
+      var next = change(rec.data || {}, rec.status);
+      var body = { data: next.data, status: next.status, updated_at: new Date().toISOString() };
+      if (mode === "cloud") {
+        return api("records?id=eq." + encodeURIComponent(rec.id) + "&board=eq." + encodeURIComponent(CONFIG.board), "PATCH", body)
+          .then(function (done) { if (!done.length) throw new Error("沒有改到資料"); });
+      }
+      var all = localAll();
+      all.forEach(function (r) { if (r.id === rec.id) Object.assign(r, body); });
+      storeSet(STORE, JSON.stringify(all));
+    });
   }
 
-  var loading = 0;
+  var ticketNo = 0;
   function load() {
-    var ticket = ++loading;
-    return Promise.all(KINDS.map(readKind)).then(function (lists) {
-      if (ticket !== loading) return;      // 較舊的讀取結果不覆蓋較新的
-      KINDS.forEach(function (kind, i) {
-        records[kind] = lists[i].filter(function (r) { return r.status !== "已刪除"; })
-          .map(function (r) { r.data = r.data || {}; return r; });
-      });
+    var ticket = ++ticketNo;
+    return readAll().then(function (rows) {
+      if (ticket !== ticketNo) return;      // 較舊的讀取結果不覆蓋較新的
+      deals = rows.filter(function (r) { return r.status !== "已刪除"; })
+        .map(function (r) { r.data = r.data || {}; return r; });
+      loaded = true;
       $("error").hidden = true;
       render();
     }).catch(function (e) {
       $("error").textContent = "讀取失敗（" + e.message + "），10 秒後再試。";
       $("error").hidden = false;
-      render();
     });
   }
 
-  /* ---------- 計算 ---------- */
-  function lightOf(m, v) { return v < m.red ? "red" : v >= m.target ? "green" : "yellow"; }
-  function exposureOn(day) {                 // 當天最後一筆回報；records 已按新到舊排列
-    for (var i = 0; i < records.exposure.length; i++) {
-      if (records.exposure[i].data.day === day) return records.exposure[i];
-    }
-    return null;
-  }
-  function valueOn(id, day) {
-    if (id === "exposure") { var r = exposureOn(day); return r ? Number(r.data.count) || 0 : null; }
-    var field = { inquiry: "inquiredOn", viewing: "viewedOn", signing: "signedOn" }[id];
-    return records.customer.filter(function (c) { return c.data[field] === day; }).length;
-  }
-  function vacancyDays(p) { return p.data.vacantSince ? Math.max(0, between(p.data.vacantSince, today())) : 0; }
-  function vacancyLight(days) {
-    return days >= CONFIG.vacancyRedDays ? "red" : days >= CONFIG.vacancyRedDays / 2 ? "yellow" : "green";
-  }
-  function careDue(c) {                       // 入住隔天起要關心，直到按「已關心」
-    return c.status === "簽約" && !!c.data.moveInOn && !c.data.caredOn && between(c.data.moveInOn, today()) >= 1;
+  /* ---------- 燈號 ---------- */
+  function lightOf(r) {
+    if (r.status === "已成交") return { color: "green", text: "已成交" };
+    if (r.status !== "進行中") return { color: "", text: r.status };
+    var d = r.data, left = d.due ? between(today(), d.due) : null;
+    if (left !== null && left < 0) return { color: "red", text: "逾期 " + -left + " 天" };
+    var idle = d.updatedOn ? between(d.updatedOn, today()) : 0;
+    if (idle >= CONFIG.staleDays) return { color: "red", text: idle + " 天沒回報" };
+    if (left !== null && left <= CONFIG.soonDays) return { color: "yellow", text: left === 0 ? "今天到期" : left + " 天後到期" };
+    return { color: "green", text: "進度正常" };
   }
 
   /* ---------- 畫面 ---------- */
-  function chart(m, values) {
-    var W = 320, H = 70, P = 7;
-    var nums = values.filter(function (v) { return v !== null; }).concat([m.target, m.red, 0]);
-    var max = Math.max.apply(null, nums), min = 0;
-    if (max <= min) max = 1;
-    function y(v) { return (H - P - (v - min) / (max - min) * (H - 2 * P)).toFixed(1); }
-    function x(i) { return (P + i * (W - 2 * P) / (values.length - 1)).toFixed(1); }
-    function guide(v, color) {
-      return '<line x1="' + P + '" x2="' + (W - P) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + color + '" stroke-width="2" stroke-dasharray="6 6"/>';
-    }
-    var points = [], dots = "";
-    values.forEach(function (v, i) {
-      if (v === null) return;
-      points.push(x(i) + "," + y(v));
-      dots += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="2.5" fill="#14275a"/>';
-    });
-    return '<svg class="spark" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="最近 14 天走勢">' +
-      '<polyline points="' + points.join(" ") + '" fill="none" stroke="#14275a" stroke-width="2.5" stroke-linejoin="round"/>' + dots +
-      guide(m.target, "#1e8e3e") + guide(m.red, "#d32f2f") + "</svg>";
+  function actionButton(action, r, label, cls) {
+    return '<button type="button" class="' + (cls || "") + '" data-action="' + action + '" data-id="' + esc(r.id) + '">' + label + "</button>";
   }
-
-  function metricCard(m) {
-    var values = [];
-    for (var n = 13; n >= 0; n--) values.push(valueOn(m.id, daysAgo(n)));
-    var now = values[13], before = values[12];
-    var light = now === null ? "" : lightOf(m, now);
-    var change = "";
-    if (now !== null && before !== null) {
-      var diff = now - before;
-      change = "比昨天 " + (diff === 0 ? "<b>持平</b>" : '<b class="' + (diff > 0 ? "good" : "bad") + '">' + (diff > 0 ? "▲ " : "▼ ") + Math.abs(diff) + " " + m.unit + "</b>") + "｜";
-    }
-    var who = "";
-    if (m.id === "exposure") {
-      var r = exposureOn(today());
-      who = r ? '<div class="info">' + esc(r.reporter) + " 回報</div>" : '<div class="info">今天還沒有人回報</div>';
-    }
-    return '<article class="card ' + light + '" data-metric="' + m.id + '"><div class="top"><h3>' + m.name + '</h3><span class="light">' +
-      ({ red: "● 紅燈", yellow: "● 黃燈", green: "● 綠燈" }[light] || "未回報") + "</span></div>" +
-      '<div class="value">' + (now === null ? "—" : now) + "<small>" + m.unit + "</small></div>" + who +
-      '<div class="info">' + change + "目標 " + m.target + "｜低於 " + m.red + " 紅燈</div>" + chart(m, values) + "</article>";
+  function head(r) {
+    var light = lightOf(r);
+    return '<article class="card ' + light.color + '"><div class="top"><h3>' + esc(r.data.name) + '</h3><span class="light">' + esc(light.text) + "</span></div>";
   }
-
-  function button(action, rec, label, cls) {
-    return '<button type="button" class="' + (cls || "") + '" data-action="' + action + '" data-id="' + esc(rec.id) + '">' + label + "</button>";
+  function nextLine(d) {
+    return '<div class="next">下一步：' + (d.next ? esc(d.next) : "未填") + (d.due ? "（" + short(d.due) + " 前）" : "") + "</div>";
   }
-
-  function propertyCard(p) {
-    var vacant = p.status === "招租中", days = vacancyDays(p), light = vacant ? vacancyLight(days) : "";
-    var d = p.data;
-    return '<article class="card ' + light + '"><div class="top"><h3>' + esc(d.name) + '</h3><span class="light">' +
-      (vacant ? "空置 " + days + " 天" : "已出租") + "</span></div>" +
-      '<div class="info">' + (d.rent ? "月租 " + Number(d.rent).toLocaleString("zh-TW") + " 元｜" : "") +
-      (vacant ? short(d.vacantSince) + " 空出" : short(d.rentedOn) + " 出租") + "｜" + esc(p.reporter) + " 填寫</div>" +
-      (d.note ? '<div class="info">' + esc(d.note) + "</div>" : "") +
-      '<div class="actions">' + (vacant ? button("rent", p, "已出租", "main") : button("vacate", p, "重新招租", "main")) +
-      button("editProperty", p, "修改") + button("removeProperty", p, "刪除", "quiet") + "</div></article>";
-  }
-
-  function customerCard(c) {
-    var d = c.data, due = careDue(c);
-    var light = due ? "red" : c.status === "詢問" ? "yellow" : c.status === "未成交" ? "" : "green";
-    var steps = "詢問 " + short(d.inquiredOn) + (d.viewedOn ? " → 帶看 " + short(d.viewedOn) : "") +
-      (d.signedOn ? " → 簽約 " + short(d.signedOn) : "");
-    var care = "";
-    if (c.status === "簽約" && d.moveInOn) {
-      care = '<div class="info">入住 ' + short(d.moveInOn) + (d.caredOn ? "｜" + short(d.caredOn) + " 已關心" : due ? "｜<b class=\"bad\">要關心房客了</b>" : "｜隔天提醒關心") + "</div>";
-    }
-    var actions = "";
-    if (c.status === "詢問") actions = button("view", c, "已帶看", "main") + button("lost", c, "未成交");
-    if (c.status === "帶看") actions = button("sign", c, "簽約", "main") + button("lost", c, "未成交");
-    if (c.status === "簽約" && !d.caredOn && d.moveInOn && between(d.moveInOn, today()) >= 1) actions = button("care", c, "已關心", "main");
-    if (c.status === "未成交") actions = button("reopen", c, "重新追蹤", "main");
-    return '<article class="card ' + light + '"><div class="top"><h3>' + esc(d.name) + '</h3><span class="light">' + esc(c.status) + "</span></div>" +
-      (d.property ? '<div class="info">想租：' + esc(d.property) + "</div>" : "") +
-      '<div class="info">' + steps + "｜" + esc(c.reporter) + " 填寫</div>" + care +
-      (d.note ? '<div class="info">' + esc(d.note) + "</div>" : "") +
-      '<div class="actions">' + actions + button("editCustomer", c, "修改") + button("removeCustomer", c, "刪除", "quiet") + "</div></article>";
+  function dealCard(r) {
+    var d = r.data, at = CONFIG.stages.indexOf(d.stage), history = Array.isArray(d.history) ? d.history : [];
+    var bar = CONFIG.stages.map(function (s, i) { return '<i class="' + (i <= at ? "on" : "") + '"></i>'; }).join("");
+    var info = [d.industry ? esc(d.industry) : "", d.amount ? money(d.amount) + " 萬元" : "", d.updatedOn ? short(d.updatedOn) + " 更新" : ""]
+      .filter(Boolean).join("｜");
+    var log = history.slice().reverse().map(function (h) {
+      return "<p>" + short(h.day) + " " + esc(h.who) + "［" + esc(h.stage) + "］<br>" + esc(h.text) + "</p>";
+    }).join("");
+    return head(r) + '<div class="steps">' + bar + '</div><div class="info">階段：' + esc(d.stage) + "（" + (at + 1) + "/" + CONFIG.stages.length + "）</div>" +
+      nextLine(d) + '<div class="info">' + info + "</div>" +
+      (log ? '<details data-id="' + esc(r.id) + '"><summary>進度紀錄（' + history.length + "）</summary>" + log + "</details>" : "") +
+      '<div class="actions">' + actionButton("progress", r, "回報進度", "main") + actionButton("remove", r, "隱藏", "quiet") + "</div></article>";
   }
 
   function render() {
-    var vacant = records.property.filter(function (p) { return p.status === "招租中"; })
-      .sort(function (a, b) { return vacancyDays(b) - vacancyDays(a); });
-    var rented = records.property.filter(function (p) { return p.status === "已出租"; });
-    var overdue = vacant.filter(function (p) { return vacancyDays(p) >= CONFIG.vacancyRedDays; });
-    var care = records.customer.filter(careDue);
-
-    var reds = CONFIG.metrics.filter(function (m) {
-      var v = valueOn(m.id, today());
-      return v !== null && lightOf(m, v) === "red";
-    }).length + (overdue.length ? 1 : 0) + (care.length ? 1 : 0);
+    var active = deals.filter(function (r) { return r.status === "進行中"; });
+    var reds = active.filter(function (r) { return lightOf(r).color === "red"; }).length;
     $("summary").textContent = (reds ? "🔴" : "🟢") + " 今天有 " + reds + " 個紅燈";
     $("summary").className = reds ? "bad" : "";
+    $("sActive").textContent = active.length;
+    $("sAmount").textContent = money(active.reduce(function (sum, r) { return sum + (Number(r.data.amount) || 0); }, 0));
+    $("sDone").textContent = deals.filter(function (r) { return r.status === "已成交"; }).length;
 
-    var todo = "";
-    if (overdue.length) {
-      todo += '<article class="card red" id="todoVacant"><div class="top"><h3>空置滿 ' + CONFIG.vacancyRedDays + " 天</h3><span class=\"light\">" + overdue.length + " 件</span></div>" +
-        overdue.map(function (p) { return '<div class="info">' + esc(p.data.name) + "（" + vacancyDays(p) + " 天）</div>"; }).join("") +
-        '<div class="actions"><button type="button" data-action="goProperty">去看物件</button></div></article>';
-    }
-    if (care.length) {
-      todo += '<article class="card red" id="todoCare"><div class="top"><h3>入住後要關心</h3><span class="light">' + care.length + " 位</span></div>" +
-        care.map(function (c) {
-          return '<div class="info">' + esc(c.data.name) + "（" + short(c.data.moveInOn) + " 入住" + (c.data.property ? "，" + esc(c.data.property) : "") + "）</div>" +
-            '<div class="actions">' + button("care", c, "已關心 " + esc(c.data.name), "main") + "</div>";
-        }).join("") + "</article>";
-    }
-    $("todos").innerHTML = todo || '<div class="card green"><div class="info">目前沒有空置超過期限的物件，也沒有待關心的房客。</div></div>';
-    $("metricCards").innerHTML = CONFIG.metrics.map(metricCard).join("");
+    var counts = CONFIG.stages.map(function (s) { return active.filter(function (r) { return r.data.stage === s; }).length; });
+    var most = Math.max.apply(null, counts.concat([1]));
+    $("stageList").innerHTML = CONFIG.stages.map(function (s, i) {
+      return '<div class="stage"><span>' + s + '</span><i><i style="width:' + Math.round(counts[i] / most * 100) + '%"></i></i><b>' + counts[i] + " 件</b></div>";
+    }).join("");
 
-    $("vacantHeading").textContent = "招租中（" + vacant.length + "）";
-    $("vacantList").innerHTML = vacant.map(propertyCard).join("") || '<div class="empty">還沒有招租中的物件，點上面「新增」。</div>';
-    $("rentedHeading").textContent = "已出租（" + rented.length + "）";
-    $("rentedList").innerHTML = rented.map(propertyCard).join("") || '<div class="empty">還沒有。</div>';
-    $("propertyNames").innerHTML = vacant.map(function (p) { return '<option value="' + esc(p.data.name) + '">'; }).join("");
+    var todo = active.filter(function (r) { return lightOf(r).color !== "green"; }).sort(function (a, b) {
+      var rank = function (r) { return lightOf(r).color === "red" ? 0 : 1; };
+      return rank(a) - rank(b) || String(a.data.due || "9999").localeCompare(String(b.data.due || "9999"));
+    });
+    $("todoList").innerHTML = todo.map(function (r) {
+      return head(r) + nextLine(r.data) + '<div class="info">' + esc(r.data.stage) + '</div><div class="actions">' +
+        actionButton("progress", r, "回報進度", "main") + "</div></article>";
+    }).join("") || '<div class="empty">' + (deals.length ? "沒有逾期或快到期的事。" : "還沒有案件，點下面「新增」填第一件。") + "</div>";
 
-    var groups = [["要關心的房客", care],
-      ["詢問中", records.customer.filter(function (c) { return c.status === "詢問"; })],
-      ["已帶看", records.customer.filter(function (c) { return c.status === "帶看"; })],
-      ["已簽約", records.customer.filter(function (c) { return c.status === "簽約" && !careDue(c); })],
-      ["未成交", records.customer.filter(function (c) { return c.status === "未成交"; })]];
-    $("customerList").innerHTML = groups.filter(function (g) { return g[1].length; }).map(function (g) {
-      return "<h2>" + g[0] + "（" + g[1].length + "）</h2>" + g[1].map(customerCard).join("");
-    }).join("") || '<div class="empty">還沒有客戶紀錄，有人詢問就點上面「新增」。</div>';
+    $("filters").innerHTML = STATUSES.map(function (s) {
+      var n = deals.filter(function (r) { return r.status === s; }).length;
+      return '<button type="button" class="' + (s === filter ? "on" : "") + '" data-filter="' + s + '">' + s + " " + n + "</button>";
+    }).join("");
+    var open = Array.prototype.map.call(document.querySelectorAll("#dealList details[open]"), function (el) { return el.dataset.id; });
+    $("dealList").innerHTML = deals.filter(function (r) { return r.status === filter; }).map(dealCard).join("") ||
+      '<div class="empty">沒有「' + filter + "」的案件。</div>";
+    document.querySelectorAll("#dealList details").forEach(function (el) { if (open.indexOf(el.dataset.id) >= 0) el.open = true; });
 
+    fillDealOptions();
     var now = new Date();
     $("meta").textContent = "更新 " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + "｜第 " + APP_VERSION + " 版";
+  }
+
+  /* ---------- 回報進度表單 ---------- */
+  function find(id) { return deals.filter(function (r) { return String(r.id) === String(id); })[0]; }
+  function fillDealOptions() {
+    var picked = $("uDeal").value;
+    $("uDeal").innerHTML = '<option value="">請選案件</option>' + deals.map(function (r) {
+      return '<option value="' + esc(r.id) + '">' + esc(r.data.name) + "（" + esc(r.status) + "）</option>";
+    }).join("");
+    $("uDeal").value = find(picked) ? picked : "";
+  }
+  var base = null;   // 選案件當下帶進表單的值；沒改的欄位就沿用資料庫裡最新的
+  function pickDeal(id) {
+    var r = find(id);
+    $("uDeal").value = r ? String(r.id) : "";
+    base = {
+      stage: r ? r.data.stage : CONFIG.stages[0], status: r ? r.status : "進行中",
+      next: r ? r.data.next || "" : "", due: r ? r.data.due || "" : ""
+    };
+    $("uStage").value = base.stage;
+    $("uStatus").value = base.status;
+    $("uNext").value = base.next;
+    $("uDue").value = base.due;
+    $("uNote").value = "";
+  }
+  function showForm(name) {
+    $("newForm").hidden = name !== "new";
+    $("progressForm").hidden = name !== "progress";
+    document.querySelectorAll("[data-form]").forEach(function (b) { b.className = b.dataset.form === name ? "on" : ""; });
+  }
+  function showView(view) {
+    ["home", "deal", "input"].forEach(function (v) { $(v + "View").hidden = v !== view; });
+    document.querySelectorAll("nav button").forEach(function (b) { b.className = b.dataset.view === view ? "on" : ""; });
+    window.scrollTo(0, 0);
   }
 
   /* ---------- 操作 ---------- */
@@ -480,88 +428,9 @@ var CONFIG = {
   function save(promise, done) {
     return promise.then(function () {
       toast(mode === "cloud" ? "已存進雲端資料庫" : "已存在這支手機（還沒接雲端）");
-      if (done) done();
-      return load();
+      return load().then(function () { if (done) done(); });
     }).catch(function (e) { toast("儲存失敗（" + e.message + "），請再試一次"); });
   }
-  function find(kind, id) {
-    return records[kind].filter(function (r) { return String(r.id) === id; })[0];
-  }
-  function latest(kind, rec) { return rec && (find(kind, String(rec.id)) || rec); }   // 送出時用最新的那一份
-  function rememberName(who) {                // 填過一次名字，其他空白的「填寫人」自動帶入
-    storeSet("board:name", who);
-    document.querySelectorAll(".who").forEach(function (i) { if (!i.value) i.value = who; });
-  }
-  function showView(view) {
-    ["home", "property", "customer"].forEach(function (v) { $(v + "View").hidden = v !== view; });
-    document.querySelectorAll("nav button").forEach(function (b) { b.className = b.dataset.view === view ? "on" : ""; });
-    window.scrollTo(0, 0);
-  }
-
-  function resetProperty() {
-    editing.property = null;
-    $("propertyForm").reset();
-    $("pSince").value = today();
-    $("pWho").value = storeGet("board:name") || "";
-    $("pHeading").textContent = "＋ 新增招租物件";
-    $("pCancel").hidden = true;
-    $("propertyPanel").open = false;
-  }
-  function resetCustomer() {
-    editing.customer = null;
-    $("customerForm").reset();
-    $("cDate").value = today();
-    $("cWho").value = storeGet("board:name") || "";
-    $("cHeading").textContent = "＋ 新增詢問客戶";
-    $("cCancel").hidden = true;
-    $("customerPanel").open = false;
-  }
-
-  function act(action, id) {
-    if (action === "goProperty") return showView("property");
-    var kind = /Property$|^rent$|^vacate$/.test(action) ? "property" : "customer";
-    var rec = find(kind, id);
-    if (!rec) return;
-    var d = rec.data;
-    if (action === "rent") return save(updateRecord(rec, { rentedOn: today() }, "已出租"));
-    if (action === "vacate") return save(updateRecord(rec, { vacantSince: today(), rentedOn: "" }, "招租中"));
-    if (action === "view") return save(updateRecord(rec, { viewedOn: today() }, "帶看"));
-    if (action === "lost") return save(updateRecord(rec, {}, "未成交"));
-    if (action === "reopen") return save(updateRecord(rec, {}, d.viewedOn ? "帶看" : "詢問"));
-    if (action === "care") return save(updateRecord(rec, { caredOn: today() }));
-    if (action === "removeProperty" || action === "removeCustomer") {
-      if (window.confirm("確定刪除「" + (d.name || "") + "」？")) save(updateRecord(rec, {}, "已刪除"));
-      return;
-    }
-    if (action === "sign") {
-      signing = rec;
-      $("signTitle").textContent = (d.name || "") + " 簽約";
-      $("sMoveIn").value = today();
-      var match = records.property.filter(function (p) { return p.status === "招租中" && p.data.name === d.property; })[0];
-      $("sRentRow").hidden = !match;
-      $("sRent").checked = !!match;
-      $("sRentText").textContent = match ? "同時把「" + match.data.name + "」改為已出租" : "";
-      $("signBox").hidden = false;
-      return;
-    }
-    if (action === "editProperty") {
-      editing.property = rec;
-      $("pName").value = d.name || ""; $("pRent").value = d.rent || ""; $("pSince").value = d.vacantSince || today();
-      $("pNote").value = d.note || ""; $("pWho").value = rec.reporter || "";
-      $("pHeading").textContent = "修改物件"; $("pCancel").hidden = false; $("propertyPanel").open = true;
-      $("pWho").disabled = true;
-      window.scrollTo(0, 0);
-    }
-    if (action === "editCustomer") {
-      editing.customer = rec;
-      $("cName").value = d.name || ""; $("cProperty").value = d.property || ""; $("cDate").value = d.inquiredOn || today();
-      $("cNote").value = d.note || ""; $("cWho").value = rec.reporter || "";
-      $("cHeading").textContent = "修改客戶"; $("cCancel").hidden = false; $("customerPanel").open = true;
-      $("cWho").disabled = true;
-      window.scrollTo(0, 0);
-    }
-  }
-
   function submitForm(form, handler) {
     form.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -574,54 +443,57 @@ var CONFIG = {
       promise.then(function () { btn.disabled = false; });
     });
   }
+  function resetNew() {
+    $("newForm").reset();
+    $("nWho").value = storeGet("board:name") || "";
+  }
 
-  submitForm($("exposureForm"), function () {
-    var raw = $("eCount").value.trim(), count = Number(raw), who = $("eWho").value.trim();
-    if (raw === "" || !isFinite(count) || count < 0) return toast("請輸入今天的曝光次數");
+  submitForm($("newForm"), function () {
+    var name = $("nName").value.trim(), who = $("nWho").value.trim(), note = $("nNote").value.trim();
+    var stage = $("nStage").value, amount = Number($("nAmount").value) || 0;
+    if (!name) return toast("請填案件代號");
+    if (amount < 0) return toast("金額不能是負數");
     if (!who) return toast("請填寫人名");
-    rememberName(who);
-    return save(addRecord("exposure", { day: today(), count: count }, "已回報", who), function () { $("eCount").value = ""; });
+    storeSet("board:name", who);
+    var data = {
+      name: name, industry: $("nIndustry").value.trim(), amount: amount, stage: stage,
+      next: $("nNext").value.trim(), due: $("nDue").value, updatedOn: today(),
+      history: [{ day: today(), who: who, stage: stage, text: note || "建立案件" }]
+    };
+    return save(addRecord(data, "進行中", who), function () { resetNew(); filter = "進行中"; render(); showView("deal"); });
   });
 
-  submitForm($("propertyForm"), function () {
-    var name = $("pName").value.trim(), since = $("pSince").value, who = $("pWho").value.trim(), rec = latest("property", editing.property);
-    if (!name) return toast("請填物件名稱");
-    if (!since) return toast("請選空出日期");
-    if (!who && !rec) return toast("請填寫人名");
-    var data = { name: name, rent: Number($("pRent").value) || 0, vacantSince: since, note: $("pNote").value.trim() };
-    if (!rec) rememberName(who);
-    return save(rec ? updateRecord(rec, data) : addRecord("property", data, "招租中", who),
-      function () { $("pWho").disabled = false; resetProperty(); });
-  });
-
-  submitForm($("customerForm"), function () {
-    var name = $("cName").value.trim(), date = $("cDate").value, who = $("cWho").value.trim(), rec = latest("customer", editing.customer);
-    if (!name) return toast("請填客戶稱呼");
-    if (!date) return toast("請選詢問日期");
-    if (!who && !rec) return toast("請填寫人名");
-    var data = { name: name, property: $("cProperty").value.trim(), inquiredOn: date, note: $("cNote").value.trim() };
-    if (!rec) rememberName(who);
-    return save(rec ? updateRecord(rec, data) : addRecord("customer", data, "詢問", who),
-      function () { $("cWho").disabled = false; resetCustomer(); });
-  });
-
-  submitForm($("signForm"), function () {
-    var moveIn = $("sMoveIn").value, rec = latest("customer", signing);
-    if (!moveIn) return toast("請選入住日期");
-    var match = $("sRent").checked && records.property.filter(function (p) { return p.status === "招租中" && p.data.name === rec.data.property; })[0];
-    var work = updateRecord(rec, { signedOn: today(), moveInOn: moveIn }, "簽約");
-    if (match) work = work.then(function () { return updateRecord(match, { rentedOn: today() }, "已出租"); });
-    return save(work, function () { $("signBox").hidden = true; });
+  submitForm($("progressForm"), function () {
+    var id = $("uDeal").value, note = $("uNote").value.trim(), who = $("uWho").value.trim();
+    if (!id) return toast("請選案件");
+    if (!note) return toast("請寫最新進度");
+    if (!who) return toast("請填寫人名");
+    storeSet("board:name", who);
+    var now = { stage: $("uStage").value, status: $("uStatus").value, next: $("uNext").value.trim(), due: $("uDue").value };
+    var was = base;
+    return save(updateRecord(id, function (data, status) {
+      var next = Object.assign({}, data);
+      ["stage", "next", "due"].forEach(function (k) { if (now[k] !== was[k]) next[k] = now[k]; });
+      next.updatedOn = today();
+      next.history = (Array.isArray(data.history) ? data.history : []).concat([{ day: today(), who: who, stage: next.stage, text: note }]).slice(-50);
+      return { data: next, status: now.status !== was.status ? now.status : status };
+    }), function () { filter = now.status; pickDeal(""); render(); showView("deal"); });
   });
 
   document.querySelector("main").addEventListener("click", function (event) {
-    var b = event.target.closest("[data-action]");
-    if (b && mode) act(b.dataset.action, b.dataset.id);
+    var b = event.target.closest("button");
+    if (!b) return;
+    if (b.dataset.filter) { filter = b.dataset.filter; return render(); }
+    if (b.dataset.form) return showForm(b.dataset.form);
+    var r = b.dataset.action && find(b.dataset.id);
+    if (!r || !mode) return;
+    if (b.dataset.action === "progress") { pickDeal(r.id); showForm("progress"); showView("input"); }
+    if (b.dataset.action === "remove" && window.confirm("確定隱藏「" + r.data.name + "」？畫面上就看不到了。")) {
+      save(updateRecord(r.id, function (data) { return { data: data, status: "已刪除" }; }));
+    }
   });
+  $("uDeal").onchange = function () { pickDeal(this.value); };
   document.querySelectorAll("nav button").forEach(function (b) { b.onclick = function () { showView(b.dataset.view); }; });
-  $("signCancel").onclick = function () { $("signBox").hidden = true; };
-  $("pCancel").onclick = function () { $("pWho").disabled = false; resetProperty(); };
-  $("cCancel").onclick = function () { $("cWho").disabled = false; resetCustomer(); };
 
   /* ---------- QR Code ---------- */
   function drawQr() {
@@ -659,12 +531,16 @@ var CONFIG = {
   } catch (e) {}
 
   /* ---------- 開始 ---------- */
-  $("title").textContent = CONFIG.title;
-  $("eWho").value = storeGet("board:name") || "";
-  resetProperty();
-  resetCustomer();
-  var view = (location.search.match(/[?&]view=(property|customer)/) || [])[1] || "home";
-  showView(view);
+  var options = CONFIG.stages.map(function (s) { return "<option>" + s + "</option>"; }).join("");
+  $("nStage").innerHTML = options;
+  $("uStage").innerHTML = options;
+  resetNew();
+  $("uWho").value = storeGet("board:name") || "";
+  fillDealOptions();
+  pickDeal("");
+  showForm("new");
+  var asked = (location.search.match(/[?&]view=(deal|input)/) || [])[1] || "home";
+  showView(asked);
   window.openConfigText.then(function (text) {
     try {
       var cfg = JSON.parse(text);
