@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <script>
 /* ===== 設定區（要改公司、數字、目標，改這裡就好） ===== */
-var APP_VERSION = "2";
+var APP_VERSION = "3";
 var CONFIG = {
   company: "心巢房屋",
+  title: "心巢招租戰情室",     // 看板最上面顯示的名稱
   board: "HH-4k5u",            // 看板代號：全班共用資料庫時，靠它分開資料
   metrics: [
     // better: "high" 越高越好（低於紅燈線亮紅燈）；"low" 越低越好（超過紅燈線亮紅燈）
@@ -21,8 +22,8 @@ var CONFIG = {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14275a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="經營看板">
-<title>心巢房屋經營看板</title>
+<meta name="apple-mobile-web-app-title" content="招租戰情">
+<title>心巢招租戰情室</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
@@ -395,7 +396,7 @@ var CONFIG = {
   }
 
   window.__board = { lightOf: lightOf, sample: sample };
-  $("title").textContent = CONFIG.company + "經營看板";
+  $("title").textContent = CONFIG.title;
   $("fMetric").innerHTML = CONFIG.metrics.map(function (m) {
     return '<option value="' + m.id + '">' + esc(m.name) + "（" + m.unit + "）</option>";
   }).join("");
@@ -426,3 +427,4 @@ var CONFIG = {
 </script>
 </body>
 </html>
+
